@@ -9943,7 +9943,7 @@ const CT = {
     orderTypeTitle: "Comment souhaitez-vous consommer ?",
     dineIn: "Sur place", dineInSub: "Je mange ici",
     takeaway: "À emporter", takeawaySub: "Je repars avec ma commande",
-    delivery: "Livraison", deliverySub: "Commander via Uber Eats", deliveryOwnSub: "Livré chez vous", closedTitle: "Nous sommes fermés pour le moment", closedMsg: "Les commandes sont suspendues. Revenez un peu plus tard !", closedRefresh: "Actualiser",
+    delivery: "Livraison", deliveryOwnSub: "Livré chez vous", closedTitle: "Nous sommes fermés pour le moment", closedMsg: "Les commandes sont suspendues. Revenez un peu plus tard !", closedRefresh: "Actualiser",
     orderTypeConfirm: "Continuer →",
   },
   en: {
@@ -9964,7 +9964,7 @@ const CT = {
     orderTypeTitle: "How would you like your order?",
     dineIn: "Dine in", dineInSub: "I'm eating here",
     takeaway: "Takeaway", takeawaySub: "I'll take it with me",
-    delivery: "Delivery", deliverySub: "Order via Uber Eats", deliveryOwnSub: "Delivered to your door", closedTitle: "We're closed right now", closedMsg: "Ordering is paused. Please come back a little later!", closedRefresh: "Refresh",
+    delivery: "Delivery", deliveryOwnSub: "Delivered to your door", closedTitle: "We're closed right now", closedMsg: "Ordering is paused. Please come back a little later!", closedRefresh: "Refresh",
     orderTypeConfirm: "Continue →",
   },
   ar: {
@@ -9985,7 +9985,7 @@ const CT = {
     orderTypeTitle: "كيف تريد تناول طلبك؟",
     dineIn: "في المكان", dineInSub: "سآكل هنا",
     takeaway: "للأخذ", takeawaySub: "سآخذه معي",
-    delivery: "توصيل", deliverySub: "اطلب عبر Uber Eats", deliveryOwnSub: "التوصيل إلى منزلك", closedTitle: "نحن مغلقون حاليًا", closedMsg: "تم إيقاف الطلبات مؤقتًا. يرجى العودة لاحقًا!", closedRefresh: "تحديث",
+    delivery: "توصيل", deliveryOwnSub: "التوصيل إلى منزلك", closedTitle: "نحن مغلقون حاليًا", closedMsg: "تم إيقاف الطلبات مؤقتًا. يرجى العودة لاحقًا!", closedRefresh: "تحديث",
     orderTypeConfirm: "متابعة ←",
   },
   es: {
@@ -10006,7 +10006,7 @@ const CT = {
     orderTypeTitle: "¿Cómo deseas consumir tu pedido?",
     dineIn: "Comer aquí", dineInSub: "Como aquí",
     takeaway: "Para llevar", takeawaySub: "Me lo llevo",
-    delivery: "Entrega a domicilio", deliverySub: "Pedir a través de Uber Eats", deliveryOwnSub: "Entregado en tu casa", closedTitle: "Estamos cerrados en este momento", closedMsg: "Los pedidos están suspendidos. ¡Vuelve un poco más tarde!", closedRefresh: "Actualizar",
+    delivery: "Entrega a domicilio", deliveryOwnSub: "Entregado en tu casa", closedTitle: "Estamos cerrados en este momento", closedMsg: "Los pedidos están suspendidos. ¡Vuelve un poco más tarde!", closedRefresh: "Actualizar",
     orderTypeConfirm: "Continuar →",
   },
   pt: {
@@ -10027,7 +10027,7 @@ const CT = {
     orderTypeTitle: "Como deseja consumir o seu pedido?",
     dineIn: "Comer no local", dineInSub: "Vou comer aqui",
     takeaway: "Para levar", takeawaySub: "Vou levar comigo",
-    delivery: "Entrega", deliverySub: "Encomendar via Uber Eats", deliveryOwnSub: "Entregue em casa", closedTitle: "Estamos fechados neste momento", closedMsg: "Os pedidos estão suspensos. Volte um pouco mais tarde!", closedRefresh: "Atualizar",
+    delivery: "Entrega", deliveryOwnSub: "Entregue em casa", closedTitle: "Estamos fechados neste momento", closedMsg: "Os pedidos estão suspensos. Volte um pouco mais tarde!", closedRefresh: "Atualizar",
     orderTypeConfirm: "Continuar →",
   },
 };
@@ -11010,25 +11010,20 @@ function CustomerPage({ slug, tableNum }) {
             {[
               { key: "dine_in", icon: "🍽️", label: L.dineIn, sub: L.dineInSub },
               { key: "takeaway", icon: "🥡", label: L.takeaway, sub: L.takeawaySub },
-              // Delivery isn't fulfilled by our own ordering flow — the
-              // restaurant hands that off entirely to Uber Eats, so this
-              // option only appears once a link is configured, and clicking
-              // it leaves the app instead of continuing to our menu/cart.
-              // Exception: the restaurant's own delivery (delivery_enabled),
-              // offered only through the website's embedded "Commander" button —
-              // never on the in-room QR codes — takes precedence there.
+              // The restaurant's own delivery (delivery_enabled) is offered only
+              // through the website's embedded "Commander" button, never on the
+              // QR codes. There is no Uber Eats hand-off anymore.
               ...(restaurant?.delivery_enabled && isEmbedChannel
                 ? [{ key: "delivery", icon: "🛵", label: L.delivery, sub: L.deliveryOwnSub }]
-                : restaurant?.uber_eats_url ? [{ key: "delivery", icon: "🛵", label: L.delivery, sub: L.deliverySub, external: restaurant.uber_eats_url }] : []),
+                : []),
             ].map(opt => (
-              <button key={opt.key} onClick={() => opt.external ? window.open(opt.external, "_blank", "noopener,noreferrer") : setOrderType(opt.key)}
+              <button key={opt.key} onClick={() => setOrderType(opt.key)}
                 style={{ display: "flex", alignItems: "center", gap: 16, padding: "20px 22px", background: orderType === opt.key ? C.dark : C.white, border: `2px solid ${orderType === opt.key ? C.dark : C.border}`, borderRadius: 18, cursor: "pointer", textAlign: "left", transition: "all 0.15s", ...FF }}>
                 <span style={{ fontSize: 32 }}>{opt.icon}</span>
                 <div>
                   <div style={{ fontSize: 16, fontWeight: 700, color: orderType === opt.key ? C.white : C.dark }}>{opt.label}</div>
                   <div style={{ fontSize: 13, color: orderType === opt.key ? "rgba(255,255,255,0.7)" : C.textSecondary, marginTop: 2 }}>{opt.sub}</div>
                 </div>
-                {opt.external && <span style={{ marginLeft: "auto", fontSize: 18, color: C.textTertiary }}>↗</span>}
               </button>
             ))}
           </div>
