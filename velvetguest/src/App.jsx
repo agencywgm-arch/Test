@@ -36,6 +36,55 @@ async function fetchRegisterOpen(restaurantId) {
     return data.register_open !== false;
   } catch { return true; }
 }
+// Delivery time estimate: geocodes the restaurant and the customer's address
+// (OpenStreetMap Nominatim) and asks OSRM for the driving time. Best effort with
+// short timeouts — returns null on any failure, and the kitchen can always set
+// the time by hand.
+const DELIVERY_PREP_MIN = 15;   // kitchen preparation
+const DELIVERY_HANDOFF_MIN = 5; // parking, stairs, doorbell
+async function fetchJsonTimeout(url, ms = 5000) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), ms);
+  try {
+    const r = await fetch(url, { signal: ctrl.signal });
+    if (!r.ok) throw new Error("http " + r.status);
+    return await r.json();
+  } finally { clearTimeout(t); }
+}
+async function geocodeAddress(address) {
+  const key = "vg_geo_" + address.trim().toLowerCase();
+  try { const c = JSON.parse(localStorage.getItem(key) || "null"); if (c?.lat) return c; } catch {}
+  const j = await fetchJsonTimeout("https://nominatim.openstreetmap.org/search?format=json&limit=1&q=" + encodeURIComponent(address.replace(/\n/g, ", ")));
+  if (!Array.isArray(j) || !j[0]) return null;
+  const pt = { lat: Number(j[0].lat), lon: Number(j[0].lon) };
+  try { localStorage.setItem(key, JSON.stringify(pt)); } catch {}
+  return pt;
+}
+function haversineKm(a, b) {
+  const R = 6371, rad = d => d * Math.PI / 180;
+  const dLat = rad(b.lat - a.lat), dLon = rad(b.lon - a.lon);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+async function estimateDeliveryTravel(restaurantAddress, customerAddress) {
+  try {
+    if (!restaurantAddress?.trim() || !customerAddress?.trim()) return null;
+    const from = await geocodeAddress(restaurantAddress);
+    const to = from && await geocodeAddress(customerAddress);
+    if (!from || !to) return null;
+    let km, driveMin;
+    try {
+      const r = await fetchJsonTimeout(`https://router.project-osrm.org/route/v1/driving/${from.lon},${from.lat};${to.lon},${to.lat}?overview=false`);
+      const route = r?.routes?.[0];
+      km = route.distance / 1000; driveMin = route.duration / 60;
+    } catch {
+      km = haversineKm(from, to) * 1.35;  // straight line → roads
+      driveMin = km / 25 * 60;            // ~25 km/h in town
+    }
+    const travelMin = Math.max(3, Math.ceil(driveMin * 1.15)); // traffic margin
+    return { travelMin, km: Math.round(km * 10) / 10 };
+  } catch { return null; }
+}
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || "";
 // Public VAPID key for Web Push ("order ready" notifications that reach the
 // customer even with their screen locked). Safe to keep in client code —
@@ -7444,6 +7493,7 @@ function useLiveOrders(restaurantId, pushNotif) {
     delivery_address: o.delivery_address || "",
     customer_phone: o.customer_phone || "",
     out_for_delivery_at: o.out_for_delivery_at || null,
+    estimated_ready_at: o.estimated_ready_at || null,
     status: o.status === "PENDING" ? "new" : o.status === "PREPARING" ? "cooking" : o.status === "READY" ? "ready" : "served",
     elapsed: Math.max(0, Math.floor((Date.now() - new Date(o.created_at).getTime()) / 60000)),
     items: (o.order_items || []).map(oi => ({
@@ -7682,8 +7732,21 @@ function CuisineView({ restaurant, onBack, onLogout }) {
       });
   }, [orders.length]);
 
+  // The customer's browser refines a delivery's arrival time right after the
+  // order is placed (real addresses → travel time): pick up such changes.
+  useEffect(() => {
+    setEtaMap(prev => {
+      let next = prev;
+      orders.forEach(o => {
+        if (o.estimated_ready_at && prev[o.id] !== o.estimated_ready_at) { if (next === prev) next = { ...prev }; next[o.id] = o.estimated_ready_at; }
+      });
+      return next;
+    });
+  }, [orders]);
+
   async function adjustETA(orderId, deltaMin) {
-    const current = etaMap[orderId] ? new Date(etaMap[orderId]) : new Date(Date.now() + 15 * 60 * 1000);
+    const isDeliveryOrder = orders.find(o => o.id === orderId)?.order_type === "delivery";
+    const current = etaMap[orderId] ? new Date(etaMap[orderId]) : new Date(Date.now() + (isDeliveryOrder ? 30 : 15) * 60 * 1000);
     const next = new Date(current.getTime() + deltaMin * 60 * 1000);
     // Don't go below 1 minute from now
     const min1 = new Date(Date.now() + 60 * 1000);
@@ -7898,7 +7961,8 @@ function CuisineView({ restaurant, onBack, onLogout }) {
                         <p style={{ textAlign: "right", fontSize: 10, color: C.textTertiary, marginTop: 3, fontWeight: 600 }}>{doneCount}/{order.items.length} prêts</p>
                       </div>
                     )}
-                    {order.status !== "ready" && (() => {
+                    {(order.status !== "ready" || order.order_type === "delivery") && (() => {
+                      const isDeliv = order.order_type === "delivery";
                       const eta = etaMap[order.id] ? new Date(etaMap[order.id]) : null;
                       const diffMin = eta ? Math.round((eta - clock) / 60000) : null;
                       const etaStr = eta ? eta.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : null;
@@ -7906,15 +7970,17 @@ function CuisineView({ restaurant, onBack, onLogout }) {
                         <div style={{ padding: "0 12px 8px" }}>
                           <div style={{ background: "#FFF8E7", border: "1px solid #FFD60A30", borderRadius: 10, padding: "8px 12px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                             <div>
-                              <p style={{ fontSize: 10, color: "#7A5C00", fontWeight: 700, letterSpacing: "0.05em" }}>TEMPS CLIENT</p>
+                              <p style={{ fontSize: 10, color: "#7A5C00", fontWeight: 700, letterSpacing: "0.05em" }}>{isDeliv ? "ARRIVÉE CHEZ LE CLIENT (estimée)" : "TEMPS CLIENT"}</p>
                               <p style={{ fontSize: 15, fontWeight: 800, color: "#7A5C00", lineHeight: 1.1 }}>
-                                {eta ? (diffMin <= 0 ? "Prêt!" : `≈ ${diffMin} min`) : "— min"}
+                                {eta ? (diffMin <= 0 ? (isDeliv ? "Imminente" : "Prêt!") : `≈ ${diffMin} min`) : "— min"}
                                 {etaStr && diffMin > 0 && <span style={{ fontSize: 11, fontWeight: 500, color: "#A07800" }}> · {etaStr}</span>}
                               </p>
                             </div>
                             <div style={{ display: "flex", gap: 4 }}>
+                              {isDeliv && <button onClick={() => adjustETA(order.id, -10)} style={{ background: C.accentGreen + "20", border: "none", borderRadius: 8, width: 36, height: 32, fontSize: 13, fontWeight: 800, color: C.accentGreen, cursor: "pointer", ...FF }}>−10</button>}
                               <button onClick={() => adjustETA(order.id, -5)} style={{ background: C.accentGreen + "20", border: "none", borderRadius: 8, width: 32, height: 32, fontSize: 14, fontWeight: 800, color: C.accentGreen, cursor: "pointer", ...FF }}>−5</button>
                               <button onClick={() => adjustETA(order.id, 5)} style={{ background: C.accent + "20", border: "none", borderRadius: 8, width: 32, height: 32, fontSize: 14, fontWeight: 800, color: C.accent, cursor: "pointer", ...FF }}>+5</button>
+                              {isDeliv && <button onClick={() => adjustETA(order.id, 10)} style={{ background: C.accent + "20", border: "none", borderRadius: 8, width: 36, height: 32, fontSize: 13, fontWeight: 800, color: C.accent, cursor: "pointer", ...FF }}>+10</button>}
                             </div>
                           </div>
                         </div>
@@ -10766,12 +10832,24 @@ function CustomerPage({ slug, tableNum }) {
       const createdAtIso = new Date().toISOString();
       setOrderCreatedAt(createdAtIso);
       // Set default estimated ready time (15 min from now)
-      const etaIso = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+      // Delivery: provisional arrival time (preparation + a typical trip), refined
+      // below from the real addresses once geocoding answers.
+      const etaIso = new Date(Date.now() + (isDelivery ? 30 : 15) * 60 * 1000).toISOString();
       setEstimatedReadyAt(etaIso);
       try {
         await supabase.from("orders").update({ estimated_ready_at: etaIso }).eq("id", order.id);
       } catch {}
       setStep("done");
+      if (isDelivery) {
+        estimateDeliveryTravel(ticketInfo?.ticket_address || restaurant?.address, fullDeliveryAddress).then(async est => {
+          if (!est) return;
+          const refinedIso = new Date(new Date(createdAtIso).getTime() + (DELIVERY_PREP_MIN + est.travelMin + DELIVERY_HANDOFF_MIN) * 60 * 1000).toISOString();
+          // Only if the kitchen hasn't already set a time by hand in the meantime.
+          const { data: upd } = await supabase.from("orders").update({ estimated_ready_at: refinedIso })
+            .eq("id", order.id).eq("estimated_ready_at", etaIso).select("id");
+          if (upd?.length) setEstimatedReadyAt(refinedIso);
+        }).catch(() => {});
+      }
       // If the order is already paid (card / Stripe / Apple Pay), fire the
       // Portuguese fiscal invoice via the Vendus API right away. Cash orders
       // trigger this later when the cashier marks them as paid at the counter.
@@ -11409,6 +11487,15 @@ ${statusHtml}
 
             {/* ETA banner */}
             {(() => {
+              // Delivery: estimated_ready_at holds the ARRIVAL time at the customer's
+              // door (preparation + travel), adjustable live from the kitchen view.
+              const arrival = isDelivery && estimatedReadyAt ? new Date(estimatedReadyAt) : null;
+              const arrivalLeftMin = arrival ? Math.round((arrival - new Date()) / 60000) : null;
+              const arrivalText = arrival
+                ? (arrivalLeftMin > 1
+                  ? `Arrivée estimée vers ${arrival.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} (≈ ${arrivalLeftMin} min)`
+                  : "Arrivée dans quelques instants")
+                : null;
               if (isDelivery && ["DONE", "done", "served"].includes(orderStatus)) {
                 return (
                   <div style={{ background: C.accentGreen + "15", border: `1.5px solid ${C.accentGreen}40`, borderRadius: 16, padding: "16px 20px", marginBottom: 20, textAlign: "center" }}>
@@ -11425,6 +11512,7 @@ ${statusHtml}
                     <div style={{ fontSize: 28, marginBottom: 6 }}>🛵</div>
                     <p style={{ fontSize: 18, fontWeight: 800, color: "#0D47A1", marginBottom: 2 }}>Votre commande est en route !</p>
                     <p style={{ fontSize: 13, color: C.textSecondary }}>Le livreur est parti à {left}.</p>
+                    {arrivalText && <p style={{ fontSize: 15, fontWeight: 800, color: "#0D47A1", marginTop: 8 }}>{arrivalText}</p>}
                   </div>
                 );
               }
@@ -11434,6 +11522,7 @@ ${statusHtml}
                     <div style={{ fontSize: 28, marginBottom: 6 }}>📦</div>
                     <p style={{ fontSize: 18, fontWeight: 800, color: C.accentGreen, marginBottom: 2 }}>Commande prête</p>
                     <p style={{ fontSize: 13, color: C.textSecondary }}>Elle part très bientôt en livraison.</p>
+                    {arrivalText && <p style={{ fontSize: 15, fontWeight: 800, color: C.accentGreen, marginTop: 8 }}>{arrivalText}</p>}
                   </div>
                 );
               }
@@ -11471,8 +11560,8 @@ ${statusHtml}
                 <div style={{ background: isLate ? C.accent + "12" : "#FFF8E7", border: `1.5px solid ${isLate ? C.accent + "40" : "#FFD60A40"}`, borderRadius: 16, padding: "18px 20px", marginBottom: 20 }}>
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                      <div style={{ fontSize: 26 }}>{isLate ? "⏰" : "🍳"}</div>
-                      <p style={{ fontSize: 13, fontWeight: 700, color: C.textSecondary }}>{isLate ? "Bientôt prête…" : "Préparation en cours"}</p>
+                      <div style={{ fontSize: 26 }}>{isLate ? "⏰" : isDelivery ? "🛵" : "🍳"}</div>
+                      <p style={{ fontSize: 13, fontWeight: 700, color: C.textSecondary }}>{isDelivery ? (isLate ? "Votre livraison arrive bientôt…" : "Livraison estimée dans") : (isLate ? "Bientôt prête…" : "Préparation en cours")}</p>
                     </div>
                     {!isLate && (
                       <p style={{ fontSize: 22, fontWeight: 900, color: "#7A5C00", letterSpacing: "-0.02em", fontVariantNumeric: "tabular-nums" }}>
@@ -11488,7 +11577,7 @@ ${statusHtml}
                     }} />
                   </div>
                   <p style={{ fontSize: 12, color: C.textSecondary, textAlign: "right" }}>
-                    {isLate ? "Le restaurant finalise votre commande" : `Prête vers ${etaStr}`}
+                    {isDelivery ? (isLate ? "Le restaurant finalise votre livraison" : `Arrivée estimée vers ${etaStr}`) : (isLate ? "Le restaurant finalise votre commande" : `Prête vers ${etaStr}`)}
                   </p>
                 </div>
               );
