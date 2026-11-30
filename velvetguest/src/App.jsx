@@ -85,6 +85,16 @@ async function estimateDeliveryTravel(restaurantAddress, customerAddress) {
     return { travelMin, km: Math.round(km * 10) / 10 };
   } catch { return null; }
 }
+// The owner can switch off ordering through the website's embedded button
+// (channel=embed) without touching the QR codes. Fails open like the register.
+async function fetchWebOrderingEnabled(restaurantId) {
+  if (!restaurantId || restaurantId === "demo") return true;
+  try {
+    const { data, error } = await supabase.from("restaurants").select("web_ordering_enabled").eq("id", restaurantId).maybeSingle();
+    if (error || !data) return true;
+    return data.web_ordering_enabled !== false;
+  } catch { return true; }
+}
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || "";
 // Public VAPID key for Web Push ("order ready" notifications that reach the
 // customer even with their screen locked). Safe to keep in client code —
@@ -3709,6 +3719,24 @@ function QRTab({ restaurant }) {
   const [embedLabel, setEmbedLabel] = useState("🛒 Commander");
   const [embedTable, setEmbedTable] = useState("0");
   const [embedCopied, setEmbedCopied] = useState(false);
+  const [webOrdering, setWebOrdering] = useState(true);
+  const [webOrderingSaving, setWebOrderingSaving] = useState(false);
+  const [webOrderingError, setWebOrderingError] = useState("");
+  useEffect(() => {
+    if (restaurant.id === "demo") return;
+    supabase.from("restaurants").select("web_ordering_enabled").eq("id", restaurant.id).maybeSingle()
+      .then(({ data }) => { if (data) setWebOrdering(data.web_ordering_enabled !== false); });
+  }, [restaurant.id]);
+  async function saveWebOrdering(enabled) {
+    setWebOrderingError("");
+    if (restaurant.id !== "demo") {
+      setWebOrderingSaving(true);
+      const { error } = await supabase.from("restaurants").update({ web_ordering_enabled: enabled }).eq("id", restaurant.id);
+      setWebOrderingSaving(false);
+      if (error) { setWebOrderingError("Erreur : " + error.message + (/column/i.test(error.message || "") ? " — exécutez migration_web_ordering.sql dans Supabase" : "")); return; }
+    }
+    setWebOrdering(enabled);
+  }
   const isMobile = useIsMobile();
   const isLocalhost = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
   const origin = customBase || window.location.origin;
@@ -4157,6 +4185,17 @@ function QRTab({ restaurant }) {
           <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 4 }}>
             <span style={{ fontSize: 20 }}>🔗</span>
             <p style={{ fontSize: 15, fontWeight: 700, color: C.dark }}>Intégration site web</p>
+          </div>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "12px 16px", marginBottom: 16, borderRadius: 12, border: `1.5px solid ${webOrdering ? C.accentGreen + "50" : C.accent + "50"}`, background: webOrdering ? C.accentGreen + "10" : C.accent + "10" }}>
+            <div>
+              <div style={{ fontSize: 14, fontWeight: 700, color: C.dark }}>{webOrdering ? "🟢 Commande depuis le site : activée" : "🔴 Commande depuis le site : désactivée"}</div>
+              <div style={{ fontSize: 12, color: C.textSecondary, marginTop: 2 }}>{webOrdering ? "Vos clients peuvent commander avec le bouton de votre site." : "Le bouton de votre site n'accepte plus de commandes. Les QR codes ne sont pas concernés."}</div>
+              {webOrderingError && <div style={{ fontSize: 12, color: C.accent, fontWeight: 600, marginTop: 4 }}>{webOrderingError}</div>}
+            </div>
+            <div onClick={() => { if (!webOrderingSaving) saveWebOrdering(!webOrdering); }}
+              style={{ width: 44, height: 26, borderRadius: 13, background: webOrdering ? C.accentGreen : C.border, cursor: webOrderingSaving ? "wait" : "pointer", position: "relative", transition: "background 0.2s", flexShrink: 0 }}>
+              <div style={{ position: "absolute", top: 3, left: webOrdering ? 21 : 3, width: 20, height: 20, borderRadius: "50%", background: "#fff", boxShadow: "0 1px 4px rgba(0,0,0,0.2)", transition: "left 0.2s" }} />
+            </div>
           </div>
           <p style={{ fontSize: 13, color: C.textSecondary, marginBottom: 20 }}>
             Ajoutez un bouton "Commander" sur n'importe quel site vitrine. Collez 2 lignes de code, c'est tout.
@@ -9943,7 +9982,7 @@ const CT = {
     orderTypeTitle: "Comment souhaitez-vous consommer ?",
     dineIn: "Sur place", dineInSub: "Je mange ici",
     takeaway: "À emporter", takeawaySub: "Je repars avec ma commande",
-    delivery: "Livraison", deliveryOwnSub: "Livré chez vous", closedTitle: "Nous sommes fermés pour le moment", closedMsg: "Les commandes sont suspendues. Revenez un peu plus tard !", closedRefresh: "Actualiser",
+    delivery: "Livraison", deliveryOwnSub: "Livré chez vous", closedTitle: "Nous sommes fermés pour le moment", closedMsg: "Les commandes sont suspendues. Revenez un peu plus tard !", closedRefresh: "Actualiser", webClosedTitle: "Commande depuis le site indisponible", webClosedMsg: "Les commandes ne sont pas prises depuis le site pour le moment. Rendez-vous directement au restaurant !",
     orderTypeConfirm: "Continuer →",
   },
   en: {
@@ -9964,7 +10003,7 @@ const CT = {
     orderTypeTitle: "How would you like your order?",
     dineIn: "Dine in", dineInSub: "I'm eating here",
     takeaway: "Takeaway", takeawaySub: "I'll take it with me",
-    delivery: "Delivery", deliveryOwnSub: "Delivered to your door", closedTitle: "We're closed right now", closedMsg: "Ordering is paused. Please come back a little later!", closedRefresh: "Refresh",
+    delivery: "Delivery", deliveryOwnSub: "Delivered to your door", closedTitle: "We're closed right now", closedMsg: "Ordering is paused. Please come back a little later!", closedRefresh: "Refresh", webClosedTitle: "Ordering from the website is unavailable", webClosedMsg: "Orders are not accepted from the website right now. Please visit the restaurant directly!",
     orderTypeConfirm: "Continue →",
   },
   ar: {
@@ -9985,7 +10024,7 @@ const CT = {
     orderTypeTitle: "كيف تريد تناول طلبك؟",
     dineIn: "في المكان", dineInSub: "سآكل هنا",
     takeaway: "للأخذ", takeawaySub: "سآخذه معي",
-    delivery: "توصيل", deliveryOwnSub: "التوصيل إلى منزلك", closedTitle: "نحن مغلقون حاليًا", closedMsg: "تم إيقاف الطلبات مؤقتًا. يرجى العودة لاحقًا!", closedRefresh: "تحديث",
+    delivery: "توصيل", deliveryOwnSub: "التوصيل إلى منزلك", closedTitle: "نحن مغلقون حاليًا", closedMsg: "تم إيقاف الطلبات مؤقتًا. يرجى العودة لاحقًا!", closedRefresh: "تحديث", webClosedTitle: "الطلب عبر الموقع غير متاح", webClosedMsg: "لا يتم استقبال الطلبات عبر الموقع حاليًا. يرجى زيارة المطعم مباشرة!",
     orderTypeConfirm: "متابعة ←",
   },
   es: {
@@ -10006,7 +10045,7 @@ const CT = {
     orderTypeTitle: "¿Cómo deseas consumir tu pedido?",
     dineIn: "Comer aquí", dineInSub: "Como aquí",
     takeaway: "Para llevar", takeawaySub: "Me lo llevo",
-    delivery: "Entrega a domicilio", deliveryOwnSub: "Entregado en tu casa", closedTitle: "Estamos cerrados en este momento", closedMsg: "Los pedidos están suspendidos. ¡Vuelve un poco más tarde!", closedRefresh: "Actualizar",
+    delivery: "Entrega a domicilio", deliveryOwnSub: "Entregado en tu casa", closedTitle: "Estamos cerrados en este momento", closedMsg: "Los pedidos están suspendidos. ¡Vuelve un poco más tarde!", closedRefresh: "Actualizar", webClosedTitle: "Pedidos desde la web no disponibles", webClosedMsg: "Por ahora no se aceptan pedidos desde la web. ¡Visita directamente el restaurante!",
     orderTypeConfirm: "Continuar →",
   },
   pt: {
@@ -10027,7 +10066,7 @@ const CT = {
     orderTypeTitle: "Como deseja consumir o seu pedido?",
     dineIn: "Comer no local", dineInSub: "Vou comer aqui",
     takeaway: "Para levar", takeawaySub: "Vou levar comigo",
-    delivery: "Entrega", deliveryOwnSub: "Entregue em casa", closedTitle: "Estamos fechados neste momento", closedMsg: "Os pedidos estão suspensos. Volte um pouco mais tarde!", closedRefresh: "Atualizar",
+    delivery: "Entrega", deliveryOwnSub: "Entregue em casa", closedTitle: "Estamos fechados neste momento", closedMsg: "Os pedidos estão suspensos. Volte um pouco mais tarde!", closedRefresh: "Atualizar", webClosedTitle: "Pedidos pelo site indisponíveis", webClosedMsg: "De momento não são aceites pedidos pelo site. Visite diretamente o restaurante!",
     orderTypeConfirm: "Continuar →",
   },
 };
@@ -10074,17 +10113,28 @@ function CustomerPage({ slug, tableNum }) {
   const [trackedTotal, setTrackedTotal] = useState(null);
   const [trackCopied, setTrackCopied] = useState(false);
   const [checkingOpen, setCheckingOpen] = useState(false);
+  const [closedReason, setClosedReason] = useState("register"); // "register" | "web"
   // Re-checks the register right before the customer commits to paying.
   // Card payments that already went through are never refused here (see confirm()).
+  // Why ordering is currently blocked, if it is: the register is closed, or
+  // ordering through the website button is switched off.
+  async function orderingBlockedReason(rid) {
+    if (!(await fetchRegisterOpen(rid))) return "register";
+    if (isEmbedChannel && !(await fetchWebOrderingEnabled(rid))) return "web";
+    return null;
+  }
   async function ensureOpen() {
-    if (restaurant?.id && !(await fetchRegisterOpen(restaurant.id))) { setStep("closed"); return false; }
+    if (!restaurant?.id) return true;
+    const reason = await orderingBlockedReason(restaurant.id);
+    if (reason) { setClosedReason(reason); setStep("closed"); return false; }
     return true;
   }
   async function refreshOpen() {
     setCheckingOpen(true);
-    const ok = await fetchRegisterOpen(restaurant?.id);
+    const reason = await orderingBlockedReason(restaurant?.id);
     setCheckingOpen(false);
-    if (ok) setStep(orderType ? "menu" : "ordertype");
+    if (!reason) setStep(orderType ? "menu" : "ordertype");
+    else setClosedReason(reason);
   }
   const isDelivery = orderType === "delivery";
   const fullDeliveryAddress = [deliveryAddress.trim(), deliveryDetails.trim()].filter(Boolean).join("\n");
@@ -10394,7 +10444,9 @@ function CustomerPage({ slug, tableNum }) {
       }
     } catch {}
     // Register closed by the owner: no new orders (existing orders above stay trackable).
-    if (!(await fetchRegisterOpen(resto.id))) { setStep("closed"); return; }
+    const blocked = !(await fetchRegisterOpen(resto.id)) ? "register"
+      : isEmbedChannel && !(await fetchWebOrderingEnabled(resto.id)) ? "web" : null;
+    if (blocked) { setClosedReason(blocked); setStep("closed"); return; }
     setStep("ordertype");
   }
 
@@ -11039,8 +11091,8 @@ function CustomerPage({ slug, tableNum }) {
           {restaurant?.logo_url && <img src={restaurant.logo_url} alt="logo" style={{ width: 80, height: 80, borderRadius: 20, objectFit: "cover", marginBottom: 8 }} />}
           <div style={{ fontSize: 48 }}>🔒</div>
           <p style={{ fontSize: 22, fontWeight: 800, color: C.dark }}>{restaurant?.name}</p>
-          <p style={{ fontSize: 18, fontWeight: 700, color: C.dark }}>{L.closedTitle}</p>
-          <p style={{ color: C.textSecondary, fontSize: 14, maxWidth: 300, lineHeight: 1.5 }}>{L.closedMsg}</p>
+          <p style={{ fontSize: 18, fontWeight: 700, color: C.dark }}>{closedReason === "web" ? L.webClosedTitle : L.closedTitle}</p>
+          <p style={{ color: C.textSecondary, fontSize: 14, maxWidth: 300, lineHeight: 1.5 }}>{closedReason === "web" ? L.webClosedMsg : L.closedMsg}</p>
           <button onClick={refreshOpen} disabled={checkingOpen}
             style={{ marginTop: 14, padding: "14px 28px", background: C.dark, color: C.white, border: "none", borderRadius: 14, fontSize: 15, fontWeight: 700, cursor: "pointer", opacity: checkingOpen ? 0.6 : 1, ...FF }}>
             {checkingOpen ? "…" : L.closedRefresh}
