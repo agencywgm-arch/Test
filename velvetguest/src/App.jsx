@@ -8115,6 +8115,11 @@ function CardPaymentForm({ total, onSuccess, onCancel, restaurant, prepayKey, pe
   const [error, setError] = useState("");
   const [paying, setPaying] = useState(false);
   const [diag, setDiag] = useState(null); // only filled with ?debug=pay in the URL
+  const expressRef = useRef(null);      // container of Stripe's dedicated Google Pay / Apple Pay button
+  const payingRef = useRef(false);
+  const onSuccessRef = useRef(onSuccess);
+  onSuccessRef.current = onSuccess;
+  const [expressOk, setExpressOk] = useState(false);
   const ENV_STRIPE_KEY = import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY;
 
   useEffect(() => {
@@ -8225,11 +8230,53 @@ function CardPaymentForm({ total, onSuccess, onCancel, restaurant, prepayKey, pe
   const mountedRef = useRef(false);
   useEffect(() => {
     if (ready && elementsRef.current && containerRef.current && !mountedRef.current) {
-      const payEl = elementsRef.current.create("payment");
-      payEl.mount(containerRef.current);
       mountedRef.current = true;
+      // Dedicated Google Pay / Apple Pay button above the card form. The wallet
+      // button built into the Payment Element was not showing up on Android, so
+      // this one explicitly asks for Google Pay. Wrapped so that any failure here
+      // leaves the plain card form exactly as it was.
+      let walletsViaExpress = false;
+      try {
+        if (expressRef.current) {
+          const ex = elementsRef.current.create("expressCheckout", { buttonHeight: 48, paymentMethods: { applePay: "auto", googlePay: "always", link: "never" } });
+          ex.on("ready", e => {
+            const av = e && e.availablePaymentMethods;
+            setExpressOk(!!av && Object.values(av).some(Boolean));
+            setDiag(d => d ? { ...d, express: av || "aucun moyen disponible" } : d);
+          });
+          ex.on("loaderror", e => setDiag(d => d ? { ...d, express: "erreur : " + (e?.error?.message || "chargement") } : d));
+          ex.on("confirm", onExpressConfirm);
+          ex.mount(expressRef.current);
+          walletsViaExpress = true;
+        }
+      } catch (e) {
+        walletsViaExpress = false;
+        setDiag(d => d ? { ...d, express: "erreur : " + (e?.message || e) } : d);
+      }
+      const payEl = elementsRef.current.create("payment", walletsViaExpress ? { wallets: { applePay: "never", googlePay: "never" } } : undefined);
+      payEl.mount(containerRef.current);
     }
   }, [ready]);
+
+  // The customer approved the payment in the Google Pay / Apple Pay sheet.
+  async function onExpressConfirm(event) {
+    const stripe = stripeRef.current, elements = elementsRef.current;
+    const fail = () => { try { event.paymentFailed && event.paymentFailed({ reason: "fail" }); } catch {} };
+    if (!stripe || !elements || handledRef.current || payingRef.current) { fail(); return; }
+    payingRef.current = true; setPaying(true); setError("");
+    if (prepayKey && pendingPayload && piIdRef.current) {
+      try { localStorage.setItem(prepayKey, JSON.stringify({ paymentIntentId: piIdRef.current, ...pendingPayload, savedAt: Date.now() })); } catch {}
+    }
+    const { error: err, paymentIntent } = await stripe.confirmPayment({ elements, confirmParams: { return_url: window.location.href }, redirect: "if_required" });
+    if (handledRef.current) return;
+    if (err) { fail(); setError(err.message); payingRef.current = false; setPaying(false); return; }
+    if (paymentIntent?.status === "succeeded") {
+      handledRef.current = true;
+      if (prepayKey) { try { localStorage.removeItem(prepayKey); } catch {} }
+      const t = event && event.expressPaymentType;
+      await onSuccessRef.current(t === "google_pay" ? "google_pay" : t === "apple_pay" ? "apple_pay" : "card", paymentIntent.id);
+    }
+  }
 
   async function pay() {
     if (!stripeRef.current || !elementsRef.current || paying) return;
@@ -8340,6 +8387,12 @@ function CardPaymentForm({ total, onSuccess, onCancel, restaurant, prepayKey, pe
   // ── Real Stripe form ────────────────────────────────────────────────────────
   return (
     <div>
+      <div ref={expressRef} style={{ marginBottom: expressOk ? 4 : 0 }} />
+      {expressOk && (
+        <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "8px 0 14px", color: C.textTertiary, fontSize: 12 }}>
+          <div style={{ flex: 1, height: 1, background: C.border }} />ou payer par carte<div style={{ flex: 1, height: 1, background: C.border }} />
+        </div>
+      )}
       <div ref={containerRef} style={{ marginBottom: 16, minHeight: 80 }} />
       {diag && (
         <div style={{ background: "#F5F5F7", border: `1px solid ${C.border}`, borderRadius: 10, padding: 10, fontSize: 11, fontFamily: "monospace", lineHeight: 1.7, marginBottom: 12, wordBreak: "break-word", color: C.dark }}>
@@ -8348,6 +8401,7 @@ function CardPaymentForm({ total, onSuccess, onCancel, restaurant, prepayKey, pe
           Google Pay détecté : <b>{diag.wallets && diag.wallets.googlePay ? "OUI" : "NON"}</b><br />
           Apple Pay détecté : <b>{diag.wallets && diag.wallets.applePay ? "OUI" : "NON"}</b><br />
           {typeof diag.wallets === "string" && <>Détail : {diag.wallets}<br /></>}
+          {diag.express !== undefined && <>Bouton Google Pay de Stripe : {typeof diag.express === "string" ? diag.express : JSON.stringify(diag.express)}<br /></>}
           API de paiement du navigateur : {diag.paymentApi ? "oui" : "NON"}<br />
           Page sécurisée (https) : {diag.secure ? "oui" : "NON"}<br />
           Dans le site du restaurant (cadre) : {diag.iframe ? "oui" : "non"}<br />
