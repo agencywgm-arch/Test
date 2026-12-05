@@ -7773,14 +7773,15 @@ function CuisineView({ restaurant, onBack, onLogout }) {
 
   // The customer's browser refines a delivery's arrival time right after the
   // order is placed (real addresses → travel time): pick up such changes.
+  // Only a value that CHANGED on the server replaces the local one, so a time the
+  // restaurateur just set is never overwritten by an unrelated refresh.
+  const seenEta = useRef({});
   useEffect(() => {
-    setEtaMap(prev => {
-      let next = prev;
-      orders.forEach(o => {
-        if (o.estimated_ready_at && prev[o.id] !== o.estimated_ready_at) { if (next === prev) next = { ...prev }; next[o.id] = o.estimated_ready_at; }
-      });
-      return next;
+    const changed = {};
+    orders.forEach(o => {
+      if (o.estimated_ready_at && seenEta.current[o.id] !== o.estimated_ready_at) { seenEta.current[o.id] = o.estimated_ready_at; changed[o.id] = o.estimated_ready_at; }
     });
+    if (Object.keys(changed).length) setEtaMap(prev => ({ ...prev, ...changed }));
   }, [orders]);
 
   async function adjustETA(orderId, deltaMin) {
@@ -7794,6 +7795,27 @@ function CuisineView({ restaurant, onBack, onLogout }) {
     if (restaurant.id !== "demo") {
       await supabase.from("orders").update({ estimated_ready_at: clamped.toISOString() }).eq("id", orderId);
     }
+  }
+
+  // Delivery orders waiting for acceptance: the restaurateur sets "how many
+  // minutes from now" and only then validates — the customer is told nothing
+  // until that moment, and the time is counted from the acceptance.
+  const [pendingMin, setPendingMin] = useState({});
+  const deliveryMinutes = o => {
+    if (pendingMin[o.id] != null) return pendingMin[o.id];
+    const eta = etaMap[o.id] || o.estimated_ready_at;
+    const base = eta && o.createdAt ? Math.round((new Date(eta) - new Date(o.createdAt)) / 60000) : 30;
+    return Math.max(10, Math.min(120, base));
+  };
+  const adjustPending = (o, delta) => { const cur = deliveryMinutes(o); setPendingMin(p => ({ ...p, [o.id]: Math.max(5, Math.min(180, cur + delta)) })); };
+  const adjDelta = (o, delta) => (o.order_type === "delivery" && o.status === "new") ? adjustPending(o, delta) : adjustETA(o.id, delta);
+  async function acceptOrder(o) {
+    if (o.order_type === "delivery" && o.status === "new") {
+      const iso = new Date(Date.now() + deliveryMinutes(o) * 60000).toISOString();
+      setEtaMap(p => ({ ...p, [o.id]: iso }));
+      if (restaurant.id !== "demo") await supabase.from("orders").update({ estimated_ready_at: iso }).eq("id", o.id);
+    }
+    advanceOrder(o.id); silenceOrder(o.id);
   }
 
   const COLS = [
@@ -7849,8 +7871,21 @@ function CuisineView({ restaurant, onBack, onLogout }) {
               ))}
               {(newOrderAlert.items?.length > 4) && <p style={{ fontSize: 12, color: C.textTertiary, marginTop: 4 }}>+{newOrderAlert.items.length - 4} autre(s)…</p>}
             </div>
-            <button onClick={() => { if (newOrderAlert) { advanceOrder(newOrderAlert.id); silenceOrder(newOrderAlert.id); } setNewOrderAlert(null); }} style={{ width: "100%", padding: "16px 0", background: C.dark, color: C.white, border: "none", borderRadius: 14, fontSize: 16, fontWeight: 800, cursor: "pointer", ...FF }}>
-              ✓ Accepter la commande
+            {newOrderAlert.order_type === "delivery" && (
+              <div style={{ background: "#FFF8E7", border: "1px solid #FFD60A50", borderRadius: 12, padding: "10px 12px", marginBottom: 16, display: "flex", alignItems: "center", justifyContent: "space-between", textAlign: "left" }}>
+                <div>
+                  <p style={{ fontSize: 10, color: "#7A5C00", fontWeight: 700, letterSpacing: "0.05em" }}>TEMPS ANNONCÉ AU CLIENT</p>
+                  <p style={{ fontSize: 20, fontWeight: 800, color: "#7A5C00", lineHeight: 1.1 }}>≈ {deliveryMinutes(newOrderAlert)} min</p>
+                </div>
+                <div style={{ display: "flex", gap: 4 }}>
+                  {[-10, -5, 5, 10].map(d => (
+                    <button key={d} onClick={() => adjustPending(newOrderAlert, d)} style={{ background: (d < 0 ? C.accentGreen : C.accent) + "20", border: "none", borderRadius: 8, width: d === 5 || d === -5 ? 32 : 38, height: 34, fontSize: 13, fontWeight: 800, color: d < 0 ? C.accentGreen : C.accent, cursor: "pointer", ...FF }}>{d > 0 ? "+" + d : "−" + Math.abs(d)}</button>
+                  ))}
+                </div>
+              </div>
+            )}
+            <button onClick={() => { if (newOrderAlert) acceptOrder(newOrderAlert); setNewOrderAlert(null); }} style={{ width: "100%", padding: "16px 0", background: C.dark, color: C.white, border: "none", borderRadius: 14, fontSize: 16, fontWeight: 800, cursor: "pointer", ...FF }}>
+              {newOrderAlert.order_type === "delivery" ? "✓ Accepter et annoncer l'heure" : "✓ Accepter la commande"}
             </button>
             <button onClick={() => setNewOrderAlert(null)} style={{ width: "100%", padding: "12px 0", background: "none", border: "none", color: C.textSecondary, fontSize: 13, fontWeight: 600, cursor: "pointer", marginTop: 8, ...FF }}>
               Fermer (la sonnerie continue)
@@ -8002,6 +8037,7 @@ function CuisineView({ restaurant, onBack, onLogout }) {
                     )}
                     {(order.status !== "ready" || order.order_type === "delivery") && (() => {
                       const isDeliv = order.order_type === "delivery";
+                      const waiting = isDeliv && order.status === "new";
                       const eta = etaMap[order.id] ? new Date(etaMap[order.id]) : null;
                       const diffMin = eta ? Math.round((eta - clock) / 60000) : null;
                       const etaStr = eta ? eta.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : null;
@@ -8009,17 +8045,17 @@ function CuisineView({ restaurant, onBack, onLogout }) {
                         <div style={{ padding: "0 12px 8px" }}>
                           <div style={{ background: "#FFF8E7", border: "1px solid #FFD60A30", borderRadius: 10, padding: "8px 12px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                             <div>
-                              <p style={{ fontSize: 10, color: "#7A5C00", fontWeight: 700, letterSpacing: "0.05em" }}>{isDeliv ? "ARRIVÉE CHEZ LE CLIENT (estimée)" : "TEMPS CLIENT"}</p>
+                              <p style={{ fontSize: 10, color: "#7A5C00", fontWeight: 700, letterSpacing: "0.05em" }}>{waiting ? "TEMPS ANNONCÉ AU CLIENT (à l'acceptation)" : isDeliv ? "ARRIVÉE CHEZ LE CLIENT (estimée)" : "TEMPS CLIENT"}</p>
                               <p style={{ fontSize: 15, fontWeight: 800, color: "#7A5C00", lineHeight: 1.1 }}>
-                                {eta ? (diffMin <= 0 ? (isDeliv ? "Imminente" : "Prêt!") : `≈ ${diffMin} min`) : "— min"}
-                                {etaStr && diffMin > 0 && <span style={{ fontSize: 11, fontWeight: 500, color: "#A07800" }}> · {etaStr}</span>}
+                                {waiting ? `≈ ${deliveryMinutes(order)} min` : eta ? (diffMin <= 0 ? (isDeliv ? "Imminente" : "Prêt!") : `≈ ${diffMin} min`) : "— min"}
+                                {!waiting && etaStr && diffMin > 0 && <span style={{ fontSize: 11, fontWeight: 500, color: "#A07800" }}> · {etaStr}</span>}
                               </p>
                             </div>
                             <div style={{ display: "flex", gap: 4 }}>
-                              {isDeliv && <button onClick={() => adjustETA(order.id, -10)} style={{ background: C.accentGreen + "20", border: "none", borderRadius: 8, width: 36, height: 32, fontSize: 13, fontWeight: 800, color: C.accentGreen, cursor: "pointer", ...FF }}>−10</button>}
-                              <button onClick={() => adjustETA(order.id, -5)} style={{ background: C.accentGreen + "20", border: "none", borderRadius: 8, width: 32, height: 32, fontSize: 14, fontWeight: 800, color: C.accentGreen, cursor: "pointer", ...FF }}>−5</button>
-                              <button onClick={() => adjustETA(order.id, 5)} style={{ background: C.accent + "20", border: "none", borderRadius: 8, width: 32, height: 32, fontSize: 14, fontWeight: 800, color: C.accent, cursor: "pointer", ...FF }}>+5</button>
-                              {isDeliv && <button onClick={() => adjustETA(order.id, 10)} style={{ background: C.accent + "20", border: "none", borderRadius: 8, width: 36, height: 32, fontSize: 13, fontWeight: 800, color: C.accent, cursor: "pointer", ...FF }}>+10</button>}
+                              {isDeliv && <button onClick={() => adjDelta(order, -10)} style={{ background: C.accentGreen + "20", border: "none", borderRadius: 8, width: 36, height: 32, fontSize: 13, fontWeight: 800, color: C.accentGreen, cursor: "pointer", ...FF }}>−10</button>}
+                              <button onClick={() => adjDelta(order, -5)} style={{ background: C.accentGreen + "20", border: "none", borderRadius: 8, width: 32, height: 32, fontSize: 14, fontWeight: 800, color: C.accentGreen, cursor: "pointer", ...FF }}>−5</button>
+                              <button onClick={() => adjDelta(order, 5)} style={{ background: C.accent + "20", border: "none", borderRadius: 8, width: 32, height: 32, fontSize: 14, fontWeight: 800, color: C.accent, cursor: "pointer", ...FF }}>+5</button>
+                              {isDeliv && <button onClick={() => adjDelta(order, 10)} style={{ background: C.accent + "20", border: "none", borderRadius: 8, width: 36, height: 32, fontSize: 13, fontWeight: 800, color: C.accent, cursor: "pointer", ...FF }}>+10</button>}
                             </div>
                           </div>
                         </div>
@@ -8037,8 +8073,8 @@ function CuisineView({ restaurant, onBack, onLogout }) {
                           </button>
                         )
                       ) : (
-                      <button onClick={() => { if (canAdvance) { advanceOrder(order.id); silenceOrder(order.id); } }} className="btn-press" style={{ width: "100%", padding: "12px 0", borderRadius: 10, border: "none", background: !canAdvance ? C.bg : order.status === "ready" ? C.accentGreen : C.dark, color: !canAdvance ? C.textTertiary : C.white, fontSize: 14, fontWeight: 700, cursor: canAdvance ? "pointer" : "not-allowed", transition: "all 0.15s", ...FF }}>
-                        {!canAdvance ? `${order.items.length - doneCount} élément${order.items.length - doneCount > 1 ? "s" : ""} restant${order.items.length - doneCount > 1 ? "s" : ""}` : btn[order.status]}
+                      <button onClick={() => { if (canAdvance) acceptOrder(order); }} className="btn-press" style={{ width: "100%", padding: "12px 0", borderRadius: 10, border: "none", background: !canAdvance ? C.bg : order.status === "ready" ? C.accentGreen : C.dark, color: !canAdvance ? C.textTertiary : C.white, fontSize: 14, fontWeight: 700, cursor: canAdvance ? "pointer" : "not-allowed", transition: "all 0.15s", ...FF }}>
+                        {!canAdvance ? `${order.items.length - doneCount} élément${order.items.length - doneCount > 1 ? "s" : ""} restant${order.items.length - doneCount > 1 ? "s" : ""}` : (order.status === "new" && order.order_type === "delivery" ? `Accepter et annoncer ≈ ${deliveryMinutes(order)} min →` : btn[order.status])}
                       </button>
                       )}
                     </div>
@@ -10634,6 +10670,18 @@ function CustomerPage({ slug, tableNum }) {
         } catch {}
       }
     }
+    if (isDelivery && orderStatus === "PREPARING" && prevOrderStatusRef.current === "PENDING") {
+      if (navigator.vibrate) { try { navigator.vibrate([200, 100, 200]); } catch {} }
+      if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+        try {
+          const at = estimatedReadyAt ? new Date(estimatedReadyAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : null;
+          new Notification("✅ Commande acceptée !", {
+            body: `${restaurant?.name || "Le restaurant"} prépare votre commande${at ? ` — arrivée estimée vers ${at}` : ""}.`,
+            tag: (orderId || "order") + "-accepted",
+          });
+        } catch {}
+      }
+    }
     prevOrderStatusRef.current = orderStatus;
   }, [orderStatus, orderId, restaurant, isDelivery]);
   const prevOutForDeliveryRef = useRef(undefined);
@@ -10898,7 +10946,7 @@ function CustomerPage({ slug, tableNum }) {
           const refinedIso = new Date(new Date(createdAtIso).getTime() + (DELIVERY_PREP_MIN + est.travelMin + DELIVERY_HANDOFF_MIN) * 60 * 1000).toISOString();
           // Only if the kitchen hasn't already set a time by hand in the meantime.
           const { data: upd } = await supabase.from("orders").update({ estimated_ready_at: refinedIso })
-            .eq("id", order.id).eq("estimated_ready_at", etaIso).select("id");
+            .eq("id", order.id).eq("status", "PENDING").eq("estimated_ready_at", etaIso).select("id");
           if (upd?.length) setEstimatedReadyAt(refinedIso);
         }).catch(() => {});
       }
@@ -11485,14 +11533,14 @@ ${statusHtml}
                   }
                 }}
                 style={{ background: "#FF3B30", color: "#fff", textAlign: "center", padding: "14px 16px", fontWeight: 800, fontSize: 14, cursor: "pointer", borderRadius: 14, marginBottom: 20 }}>
-                {isDelivery ? "🔔 Cliquez ici pour être alerté(e) quand votre commande part en livraison" : "🔔 Cliquez ici pour être alerté(e) quand votre commande est prête"}
+                {isDelivery ? "🔔 Cliquez ici pour être alerté(e) quand votre commande est acceptée et part en livraison" : "🔔 Cliquez ici pour être alerté(e) quand votre commande est prête"}
               </div>
             )}
             {/* Success banner */}
             <div style={{ textAlign: "center", marginBottom: 24 }}>
               <div style={{ width: 64, height: 64, borderRadius: "50%", background: C.accentGreen + "20", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 16px", fontSize: 30 }}>✅</div>
               <p style={{ fontSize: 24, fontWeight: 900, color: C.dark, letterSpacing: "-0.03em", marginBottom: 6 }}>Commande envoyée !</p>
-              <p style={{ color: C.textSecondary, fontSize: 14 }}>Votre commande est en cuisine · {tableDisplay}</p>
+              <p style={{ color: C.textSecondary, fontSize: 14 }}>{isDelivery && orderStatus === "PENDING" ? "En attente d'acceptation par le restaurant" : "Votre commande est en cuisine"} · {tableDisplay}</p>
             </div>
 
             {/* Portuguese fiscal receipt (Vendus) — shown as soon as the invoice has been emitted */}
@@ -11543,6 +11591,15 @@ ${statusHtml}
                   ? `Arrivée estimée vers ${arrival.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} (≈ ${arrivalLeftMin} min)`
                   : "Arrivée dans quelques instants")
                 : null;
+              if (isDelivery && orderStatus === "PENDING") {
+                return (
+                  <div style={{ background: "#FFF8E7", border: "1.5px solid #FFD60A50", borderRadius: 16, padding: "18px 20px", marginBottom: 20, textAlign: "center" }}>
+                    <div style={{ fontSize: 30, marginBottom: 6 }}>⏳</div>
+                    <p style={{ fontSize: 18, fontWeight: 800, color: "#7A5C00", marginBottom: 6 }}>En attente d'acceptation</p>
+                    <p style={{ fontSize: 13, color: C.textSecondary, lineHeight: 1.5 }}>Le restaurant va valider votre commande et vous annoncer l'heure d'arrivée. Vous pouvez quitter cette page et revenir : votre commande sera toujours là.</p>
+                  </div>
+                );
+              }
               if (isDelivery && ["DONE", "done", "served"].includes(orderStatus)) {
                 return (
                   <div style={{ background: C.accentGreen + "15", border: `1.5px solid ${C.accentGreen}40`, borderRadius: 16, padding: "16px 20px", marginBottom: 20, textAlign: "center" }}>
