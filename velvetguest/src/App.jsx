@@ -8114,6 +8114,7 @@ function CardPaymentForm({ total, onSuccess, onCancel, restaurant, prepayKey, pe
   const [configured, setConfigured] = useState(true);
   const [error, setError] = useState("");
   const [paying, setPaying] = useState(false);
+  const [diag, setDiag] = useState(null); // only filled with ?debug=pay in the URL
   const ENV_STRIPE_KEY = import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY;
 
   useEffect(() => {
@@ -8158,6 +8159,23 @@ function CardPaymentForm({ total, onSuccess, onCancel, restaurant, prepayKey, pe
         if (!client_secret) throw new Error("client_secret absent");
         const stripe = window.Stripe(pubKey);
         stripeRef.current = stripe;
+        // Wallet diagnostic (Google Pay / Apple Pay), opt-in via ?debug=pay: asks
+        // the browser what it can do, so "I can't see Google Pay" can be explained.
+        if (new URLSearchParams(window.location.search).get("debug") === "pay") {
+          const info = {
+            mode: String(pubKey).slice(0, 7),
+            iframe: window.self !== window.top,
+            secure: window.isSecureContext,
+            paymentApi: typeof window.PaymentRequest !== "undefined",
+            paymentAllowed: (() => { try { return document.featurePolicy ? String(document.featurePolicy.allowsFeature("payment")) : "inconnu"; } catch { return "inconnu"; } })(),
+            ua: navigator.userAgent,
+          };
+          try {
+            stripe.paymentRequest({ country: "FR", currency: "eur", total: { label: "Test", amount: 100 } }).canMakePayment()
+              .then(r => { if (!cancelled) setDiag({ ...info, wallets: r }); })
+              .catch(e => { if (!cancelled) setDiag({ ...info, wallets: "erreur : " + (e?.message || e) }); });
+          } catch (e) { setDiag({ ...info, wallets: "erreur : " + (e?.message || e) }); }
+        }
         const elements = stripe.elements({ clientSecret: client_secret, appearance: { theme: "flat", variables: { borderRadius: "12px", fontFamily: "'Figtree', sans-serif" } } });
         elementsRef.current = elements;
         // A Stripe client_secret is always "<payment_intent_id>_secret_<...>" —
@@ -8323,6 +8341,20 @@ function CardPaymentForm({ total, onSuccess, onCancel, restaurant, prepayKey, pe
   return (
     <div>
       <div ref={containerRef} style={{ marginBottom: 16, minHeight: 80 }} />
+      {diag && (
+        <div style={{ background: "#F5F5F7", border: `1px solid ${C.border}`, borderRadius: 10, padding: 10, fontSize: 11, fontFamily: "monospace", lineHeight: 1.7, marginBottom: 12, wordBreak: "break-word", color: C.dark }}>
+          <b>Diagnostic paiement</b><br />
+          Clé Stripe : {diag.mode} ({diag.mode === "pk_live" ? "production" : diag.mode === "pk_test" ? "TEST" : "?"})<br />
+          Google Pay détecté : <b>{diag.wallets && diag.wallets.googlePay ? "OUI" : "NON"}</b><br />
+          Apple Pay détecté : <b>{diag.wallets && diag.wallets.applePay ? "OUI" : "NON"}</b><br />
+          {typeof diag.wallets === "string" && <>Détail : {diag.wallets}<br /></>}
+          API de paiement du navigateur : {diag.paymentApi ? "oui" : "NON"}<br />
+          Page sécurisée (https) : {diag.secure ? "oui" : "NON"}<br />
+          Dans le site du restaurant (cadre) : {diag.iframe ? "oui" : "non"}<br />
+          Paiement autorisé dans ce cadre : {diag.paymentAllowed}<br />
+          Navigateur : {diag.ua}
+        </div>
+      )}
       {error && <p style={{ color: C.accent, fontSize: 13, marginBottom: 12 }}>{error}</p>}
       <button onClick={pay} disabled={paying} style={{ width: "100%", padding: 16, background: C.dark, color: C.white, border: "none", borderRadius: 14, fontSize: 16, fontWeight: 700, cursor: paying ? "not-allowed" : "pointer", marginBottom: 10, ...FF, opacity: paying ? 0.6 : 1 }}>
         {paying ? "Traitement en cours…" : `🔒 Payer ${total.toFixed(2)} €`}

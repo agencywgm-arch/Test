@@ -67,6 +67,7 @@
       var txtColor= el.getAttribute("data-text-color") || "#ffffff";
       var name    = el.getAttribute("data-name") || "";
       var src = ORIGIN + "/r/" + rid + "/t/" + table + "?channel=embed";
+      if (/[?&]debug=pay\b/.test(location.search)) src += "&debug=pay";
 
       var btn = document.createElement("button");
       btn.className = "__wegemo_btn";
