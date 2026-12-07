@@ -9,7 +9,7 @@
 <title>Wegemo — Démo livraison</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@300;400;500;600;700;800;900&family=Montserrat:wght@400;500;600&family=Allura&display=swap" rel="stylesheet">
 <style>
 :root{--dark:#1D1D1F;--bg:#F5F5F7;--line:rgba(0,0,0,.08);--line2:rgba(0,0,0,.14);--sec:#6E6E73;--ter:#AEAEB2;--acc:#FF375F;--green:#34C759;--orange:#FF9F0A;--blue:#0071E3;--gh:130px}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
@@ -51,16 +51,34 @@ input,textarea{font:inherit;color:inherit}
 @keyframes up{from{transform:translateY(100%)}}
 @keyframes pulse{0%{box-shadow:0 0 0 0 #ff7a1a99}70%{box-shadow:0 0 0 16px #ff7a1a00}100%{box-shadow:0 0 0 0 #ff7a1a00}}
 
-/* ── the restaurant's own website (fake) ── */
-.site{height:100%;overflow:auto;background:#1b1210;color:#fff;padding-bottom:calc(var(--gh) + 20px)}
-.site header{padding:16px 18px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #ffffff22}
-.site header b{font-size:19px}.site header span{font-size:12px;opacity:.7}
-.hero{padding:30px 20px 20px;text-align:center;background:radial-gradient(circle at 50% 0,#ff7a1a55,transparent 60%)}
-.hero .big{font-size:78px;line-height:1}.hero h1{font-size:30px;line-height:1.12;margin:12px 0 8px}.hero p{opacity:.8;font-size:15px;margin-bottom:20px}
-.cta{display:inline-flex;align-items:center;gap:10px;padding:14px 26px;border-radius:50px;background:#FF7A1A;color:#fff;font-weight:700;font-size:16px;box-shadow:0 4px 20px rgba(0,0,0,.18);animation:pulse 1.8s infinite}
-.cards{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:8px 18px 20px}
-.cards div{background:#ffffff10;border:1px solid #ffffff22;border-radius:16px;padding:16px;text-align:center;font-size:13px}.cards i{display:block;font-style:normal;font-size:32px;margin-bottom:6px}
-.addr{text-align:center;font-size:13px;opacity:.65;line-height:1.7}
+/* ── La Gratinade website (la-gratinade.com): Allura + Montserrat, cream background ── */
+.site{height:100%;overflow:auto;background:#F7F3EB;color:#1a1a1a;font-family:'Montserrat',sans-serif;padding-bottom:calc(var(--gh) + 110px)}
+.site .sh{position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center;padding:12px 20px;background:#F7F3EB;border-bottom:1px solid #E6E0D3}
+.site .lg{font-family:'Allura',cursive;font-size:30px;line-height:1}
+.site .burger{display:flex;flex-direction:column;gap:5px;padding:6px}.site .burger i{display:block;width:22px;height:2px;background:#1a1a1a}
+.site .hero{position:relative;overflow:hidden;padding:96px 22px 64px;text-align:center}
+.site .hero .c1{position:absolute;width:250px;height:250px;border-radius:50%;background:#F2ECE0;left:50%;top:-34px;margin-left:-45px}
+.site .hero .c2{position:absolute;width:245px;height:245px;border-radius:50%;background:#E9E5DD;left:50%;top:210px;margin-left:-150px}
+.site .hero>*:not(.c1):not(.c2){position:relative}
+.site .hero h1{font-family:'Allura',cursive;font-weight:400;font-size:62px;line-height:1.05;margin-bottom:6px}
+.site .hero .sb{display:flex;align-items:center;justify-content:center;gap:12px;margin:8px 0 24px;font-size:11px;letter-spacing:.32em;text-transform:uppercase;font-weight:500}
+.site .hero .sb i{width:46px;height:1px;background:#1a1a1a}
+.site .hero p{font-size:14px;line-height:1.75;color:#5c5c5c;margin-bottom:28px}
+.site .cb{display:inline-block;background:#1c1c1c;color:#fff;padding:16px 30px;font-size:13px;font-weight:500;letter-spacing:.17em;text-transform:uppercase;border-radius:0}
+.site .feat{margin:0 20px;border-top:3px solid #B08850;padding:20px 0 24px;text-align:center}
+.site .feat b{display:block;font-size:17px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;margin-bottom:10px}
+.site .feat span{font-size:14px;color:#6a6a6a;line-height:1.6;display:block}
+.site .mc{font-family:'Allura',cursive;text-transform:uppercase;font-size:36px;text-align:center;margin:46px 0 22px;font-weight:400}
+.site .ph{display:block;width:78%;max-width:300px;margin:0 auto}
+.site .direct{margin:26px 20px 8px;padding:18px;border:1px solid #E6E0D3;background:#fff;text-align:center;font-size:15px}
+.site .ct{text-align:center;margin-top:34px;padding:34px 20px 8px;border-top:1px solid #E6E0D3}
+.site .ct h2{font-family:'Allura',cursive;text-transform:uppercase;font-size:32px;font-weight:400;margin-bottom:22px}
+.site .ig{width:60px;height:60px;border-radius:50%;border:1px solid #D9D2C5;display:inline-flex;align-items:center;justify-content:center;margin-bottom:16px}
+.site .ct p{font-size:14px;color:#6a6a6a}
+.site .cp{margin-top:34px;padding:26px 20px 10px;border-top:1px solid #E6E0D3;text-align:center;font-size:12.5px;color:#7a7a7a}
+.cta2{position:absolute;left:0;right:0;bottom:var(--gh);z-index:6;background:#000;padding:8px 14px 12px;text-align:center;font-family:'Montserrat',sans-serif}
+.cta2 .chev{color:#fff;font-size:12px;line-height:1;margin-bottom:6px}
+.cta2 button{display:flex;align-items:center;justify-content:center;gap:14px;width:100%;background:#1c1c1c;color:#fff;border-radius:30px;padding:16px 20px;font-size:13px;font-weight:500;letter-spacing:.17em;text-transform:uppercase}
 
 /* ── embed bottom sheet (same as embed.js) ── */
 .sheetbg{position:absolute;inset:0;background:rgba(0,0,0,.6);z-index:20;display:flex;align-items:flex-end;justify-content:center;padding-bottom:var(--gh);animation:fadeb .2s}
@@ -94,7 +112,7 @@ input,textarea{font:inherit;color:inherit}
 .cats span{flex-shrink:0;padding:7px 14px;border-radius:20px;background:rgba(255,255,255,.1);color:rgba(255,255,255,.6);font-weight:600;font-size:12px}
 .cats span.on{background:#fff;color:var(--dark)}
 .mi{display:flex;gap:12px;padding:16px;border-bottom:1px solid var(--line)}
-.mi .im{width:60px;height:60px;border-radius:14px;background:var(--bg);display:flex;align-items:center;justify-content:center;font-size:28px;flex-shrink:0}
+.mi .im{width:60px;height:60px;border-radius:14px;background:var(--bg);display:flex;align-items:center;justify-content:center;font-size:28px;flex-shrink:0;overflow:hidden}.mi .im img{width:60px;height:60px;object-fit:cover}
 .mi .top2{display:flex;justify-content:space-between;align-items:flex-start}
 .mi .nm{font-weight:700;font-size:15px;color:var(--dark)}
 .mi .pop{display:inline-block;background:rgba(255,55,95,.08);color:var(--acc);font-size:11px;font-weight:600;padding:2px 8px;border-radius:10px;margin-top:3px}
@@ -279,9 +297,9 @@ input,textarea{font:inherit;color:inherit}
 "use strict";
 var KEY="wegemo_demo_delivery_v2";
 var MENU=[
-  {id:"m1",name:"Tacos Maxi 30cm",desc:"2 viandes + 2 sauces au choix",price:10,emoji:"🌮",pop:true,detail:"Poulet · Sauce algérienne · Fromagère"},
-  {id:"m2",name:"Tacos Simple 20 cm",desc:"1 viande + 2 sauces au choix",price:8,emoji:"🌯",pop:true,detail:"Merguez · Samouraï"},
-  {id:"m3",name:"Panozzo gratiné",desc:"Fromage fondu gratiné au four",price:10,emoji:"🥖",detail:""},
+  {id:"m1",name:"Tacos Maxi 30cm",desc:"2 viandes + 2 sauces au choix",price:10,emoji:"🌮",photo:"img/p1.jpg",pop:true,detail:"Poulet · Sauce algérienne · Fromagère"},
+  {id:"m2",name:"Tacos Simple 20 cm",desc:"1 viande + 2 sauces au choix",price:8,emoji:"🌯",photo:"img/p2.jpg",pop:true,detail:"Merguez · Samouraï"},
+  {id:"m3",name:"Panozzo gratiné",desc:"Fromage fondu gratiné au four",price:10,emoji:"🥖",photo:"img/p3.jpg",detail:""},
   {id:"m4",name:"Burger Gourmet",desc:"Steak, cheddar, oignons",price:7,emoji:"🍔",detail:""},
   {id:"m5",name:"Frites",desc:"",price:3,emoji:"🍟",detail:""},
   {id:"m6",name:"Boisson 33cl",desc:"",price:2,emoji:"🥤",detail:""}
@@ -316,11 +334,20 @@ function syncAlarm(){var need=S.order&&S.order.status==="new"&&restoVisible();if
 
 /* ---------- the restaurant's website (fake) ---------- */
 function siteScreen(){
-  return '<div class="site"><header><b>🧀 La Gratinade</b><span>Ouvert · 11h–23h</span></header>'+
-  '<section class="hero"><div class="big">🌮</div><h1>Tacos, Panozzo<br>&amp; Burgers gratinés</h1><p>Commandez en ligne et faites-vous livrer chez vous.</p>'+
-  '<button class="cta" data-act="openSheet">🛒 Commander en ligne</button></section>'+
-  '<section class="cards"><div><i>🥖</i>Panozzo gratiné</div><div><i>🌯</i>Tacos 20 &amp; 30 cm</div><div><i>🍔</i>Burgers maison</div><div><i>🍟</i>Frites fraîches</div></section>'+
-  '<div class="addr">12 Rue de la Paix, 75002 Paris<br>01 23 45 67 89</div></div>';
+  var lock='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+  var ig='<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1a1a1a" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="#1a1a1a"/></svg>';
+  return '<div class="site"><div class="sh"><span class="lg">La Gratinade</span><span class="burger"><i></i><i></i><i></i></span></div>'+
+  '<section class="hero"><div class="c1"></div><div class="c2"></div><h1>La Gratinade</h1><div class="sb"><i></i>Cuisine Gourmande<i></i></div>'+
+  '<p>Tacos savoureux, burgers gourmets et spécialités du moment.<br>Des ingrédients premium, des saveurs authentiques, et une cuisine généreuse<br>pour ravir les papilles les plus exigeantes.</p>'+
+  '<button class="cb" data-act="openSheet">Commander maintenant</button></section>'+
+  '<div class="feat"><b>Saveur</b><span>Ingrédients premium sélectionnés avec soin pour chaque création</span></div>'+
+  '<div class="feat"><b>Qualité</b><span>Bœuf boucherie, viandes de volaille, sauces maison généreuses</span></div>'+
+  '<div class="feat"><b>Générosité</b><span>Portions abondantes et préparées avec passion à chaque commande</span></div>'+
+  '<div class="mc">Menu complet</div><img class="ph" src="img/phone.jpg" alt="Le menu de La Gratinade">'+
+  '<div class="direct">📲 Commandez directement</div>'+
+  '<div class="ct"><h2>Nous contacter</h2><div class="ig">'+ig+'</div><p>Retrouvez-nous sur les réseaux sociaux</p></div>'+
+  '<div class="cp">© 2024 La Gratinade — Cuisine Gourmande</div></div>'+
+  '<div class="cta2"><div class="chev">⌃</div><button data-act="openSheet">'+lock+'Commander maintenant</button></div>';
 }
 
 /* ---------- customer screens (same look as the real Wegemo page) ---------- */
@@ -334,9 +361,9 @@ function typeScreen(){
 function menuScreen(){
   var n=cartCount();
   var h='<div class="pg"><div class="mh"><div class="row"><div><div class="nm"><span>🧀</span><p>La Gratinade</p></div><h1>🛵 Livraison</h1></div><div class="r"><span class="fl">🇫🇷</span>'+(n?'<button class="cp" data-act="goto" data-s="cart">🛒 '+n+' · '+eur(cartTotal())+'</button>':'')+'</div></div></div>'+
-  '<div class="cats"><span class="on">Tous</span><span>Tacos</span><span>Panozzo</span><span>Burgers</span><span>Accompagnements</span><span>Boissons</span></div><div>';
+  '<div class="cats"><span class="on">Tous</span><span>Tacos</span><span>Panozzo</span><span>Burgers</span><span>Plats Spéciaux</span></div><div>';
   MENU.forEach(function(m){var q=S.cart[m.id]||0;
-    h+='<div class="mi"><div class="im">'+m.emoji+'</div><div style="flex:1;min-width:0"><div class="top2"><div><p class="nm">'+esc(m.name)+'</p>'+(m.pop?'<span class="pop">⭐ Populaire</span>':'')+'</div><p class="pr">'+eur(m.price)+'</p></div>'+
+    h+='<div class="mi"><div class="im">'+(m.photo?'<img src="'+m.photo+'" alt="">':m.emoji)+'</div><div style="flex:1;min-width:0"><div class="top2"><div><p class="nm">'+esc(m.name)+'</p>'+(m.pop?'<span class="pop">⭐ Populaire</span>':'')+'</div><p class="pr">'+eur(m.price)+'</p></div>'+
     (m.desc?'<p class="ds">'+esc(m.desc)+'</p>':'<div style="height:8px"></div>')+
     (q?'<div class="st"><button class="m" data-act="dec" data-id="'+m.id+'">−</button><b>'+q+'</b><button data-act="inc" data-id="'+m.id+'">+</button></div>':'<button class="add" style="margin-top:0" data-act="inc" data-id="'+m.id+'">Ajouter</button>')+
     '</div></div>';});
@@ -478,7 +505,7 @@ function overlaysHTML(){
 function guide(){
   var o=S.order,v=S.view,desk=isDesk(),g={n:1,t:"",go:null};
   if(!o){
-    if(!S.sheet)g={n:1,t:"Vous êtes le CLIENT, sur le site du restaurant. Touchez « Commander en ligne »."};
+    if(!S.sheet)g={n:1,t:"Vous êtes le CLIENT, sur le site de La Gratinade. Touchez « Commander maintenant »."};
     else g=({type:{n:2,t:"La démo ne propose que la livraison. Touchez « Continuer »."},menu:{n:3,t:"Ajoutez deux ou trois plats, puis touchez le panier."},cart:{n:4,t:"Vérifiez le panier, puis touchez « Paiement → »."},profile:{n:5,t:"Adresse et téléphone sont déjà remplis (modifiables). Continuez."},pay:{n:6,t:"Payez par carte ou Google Pay : c’est une simulation, rien n’est débité."}})[S.screen]||{n:2,t:""};
     return g;
   }
