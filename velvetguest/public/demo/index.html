@@ -21,13 +21,13 @@ input,textarea{font:inherit;color:inherit}
 #app{height:100%;display:flex;flex-direction:column}
 
 /* ── demo chrome (top bar + guide) ── */
-.top{background:var(--dark);color:#fff;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;display:flex;align-items:center;gap:10px;flex-shrink:0}
+.top{background:var(--dark);color:#fff;padding:calc(6px + env(safe-area-inset-top)) 10px 6px;display:flex;align-items:center;gap:8px;flex-shrink:0}
 .logo{display:flex;align-items:center;gap:8px}
-.logo i{width:30px;height:30px;border-radius:8px;background:#fff;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:12px}
-.logo b{font-size:17px;font-weight:800;letter-spacing:-.03em}.logo b span{color:var(--acc)}
-.logo small{display:block;font-weight:600;font-size:9.5px;letter-spacing:.07em;color:#ffffff88;margin-top:-1px}
+.logo i{width:26px;height:26px;border-radius:7px;background:#fff;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:12px}
+.logo b{font-size:16px;font-weight:800;letter-spacing:-.03em;white-space:nowrap}.logo b span{color:var(--acc)}
+.logo small{display:block;font-weight:600;font-size:9px;letter-spacing:.07em;color:#ffffff88;margin-top:-1px;white-space:nowrap}
 .tabs{display:flex;gap:4px;margin-left:auto;background:#ffffff1f;border-radius:12px;padding:3px}
-.tab{position:relative;padding:8px 12px;border-radius:9px;font-weight:700;font-size:13px;color:#ffffffb3}
+.tab{position:relative;padding:6px 10px;border-radius:9px;font-weight:700;font-size:12px;color:#ffffffb3;white-space:nowrap}
 .tab.on{background:#fff;color:var(--dark)}
 .tab .dot{position:absolute;top:2px;right:2px;width:10px;height:10px;border-radius:50%;background:var(--acc);border:2px solid var(--dark)}
 .reset{font-size:18px;padding:6px 8px;color:#ffffffb3}
@@ -36,11 +36,14 @@ input,textarea{font:inherit;color:inherit}
 .pane.on{display:block}
 .phonewrap{height:100%;display:flex;justify-content:center;background:#e4e4e9}
 .phone{position:relative;width:100%;max-width:430px;height:100%;background:#fff;overflow:hidden}
-#guide{flex-wrap:wrap;position:fixed;left:50%;bottom:calc(10px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(560px,calc(100% - 20px));background:var(--dark);color:#fff;border-radius:18px;padding:12px 14px;box-shadow:0 12px 40px rgba(0,0,0,.35);z-index:50;display:flex;gap:12px;align-items:center}
-#guide .n{flex-shrink:0;width:38px;height:38px;border-radius:50%;background:var(--acc);display:flex;align-items:center;justify-content:center;font-weight:900;font-size:15px}
-#guide .t{flex:1 1 180px;font-size:13.5px;line-height:1.35;font-weight:600}
-#guide .t small{display:block;font-size:11px;font-weight:600;color:#ffffff99;margin-bottom:2px;letter-spacing:.04em;text-transform:uppercase}
-#guide .go{flex:1 1 100%;text-align:center;background:#fff;color:var(--dark);font-weight:800;font-size:13px;padding:10px 12px;border-radius:12px}
+#guide{flex-wrap:wrap;position:fixed;left:50%;bottom:calc(8px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(560px,calc(100% - 16px));background:var(--dark);color:#fff;border-radius:14px;padding:8px 36px 8px 10px;box-shadow:0 8px 28px rgba(0,0,0,.35);z-index:50;display:flex;gap:9px;align-items:center}
+#guide .n{flex-shrink:0;width:28px;height:28px;border-radius:50%;background:var(--acc);display:flex;align-items:center;justify-content:center;font-weight:900;font-size:13px}
+#guide .t{flex:1 1 150px;font-size:12.5px;line-height:1.3;font-weight:600}
+#guide .t small{display:inline;font-size:10px;font-weight:700;color:#ffffff99;margin-right:6px;letter-spacing:.04em;text-transform:uppercase}
+#guide .go{flex:1 1 100%;text-align:center;background:#fff;color:var(--dark);font-weight:800;font-size:12.5px;padding:8px 10px;border-radius:10px}
+#guide .gx{position:absolute;top:4px;right:4px;width:30px;height:30px;border-radius:8px;color:#ffffffaa;font-size:15px;line-height:1}
+#guide.min{padding:6px 36px 6px 8px;cursor:pointer}
+#guide.min .t{font-size:12px;color:#ffffffcc}
 .toast{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:var(--dark);color:#fff;padding:10px 16px;border-radius:12px;font-size:13px;font-weight:700;z-index:60;max-width:90%;text-align:center;animation:fade .2s}
 @keyframes fade{from{opacity:0;transform:translate(-50%,-6px)}}
 @keyframes fadeb{from{opacity:0}}
@@ -52,7 +55,7 @@ input,textarea{font:inherit;color:inherit}
 @keyframes pulse{0%{box-shadow:0 0 0 0 #ff7a1a99}70%{box-shadow:0 0 0 16px #ff7a1a00}100%{box-shadow:0 0 0 0 #ff7a1a00}}
 
 /* ── La Gratinade website (la-gratinade.com): Allura + Montserrat, cream background ── */
-.site{height:100%;overflow:auto;background:#F7F3EB;color:#1a1a1a;font-family:'Montserrat',sans-serif;padding-bottom:calc(var(--gh) + 110px)}
+.site{height:100%;overflow:auto;background:#F7F3EB;color:#1a1a1a;font-family:'Montserrat',sans-serif;padding-bottom:calc(var(--gh) + 64px)}
 .site .sh{position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center;padding:12px 20px;background:#F7F3EB;border-bottom:1px solid #E6E0D3}
 .site .lg{font-family:'Allura',cursive;font-size:30px;line-height:1}
 .site .burger{display:flex;flex-direction:column;gap:5px;padding:6px}.site .burger i{display:block;width:22px;height:2px;background:#1a1a1a}
@@ -76,9 +79,9 @@ input,textarea{font:inherit;color:inherit}
 .site .ig{width:60px;height:60px;border-radius:50%;border:1px solid #D9D2C5;display:inline-flex;align-items:center;justify-content:center;margin-bottom:16px}
 .site .ct p{font-size:14px;color:#6a6a6a}
 .site .cp{margin-top:34px;padding:26px 20px 10px;border-top:1px solid #E6E0D3;text-align:center;font-size:12.5px;color:#7a7a7a}
-.cta2{position:absolute;left:0;right:0;bottom:var(--gh);z-index:6;background:#000;padding:8px 14px 12px;text-align:center;font-family:'Montserrat',sans-serif}
+.cta2{position:absolute;left:0;right:0;bottom:var(--gh);z-index:6;background:#000;padding:7px 12px;text-align:center;font-family:'Montserrat',sans-serif}
 .cta2 .chev{color:#fff;font-size:12px;line-height:1;margin-bottom:6px}
-.cta2 button{display:flex;align-items:center;justify-content:center;gap:14px;width:100%;background:#1c1c1c;color:#fff;border-radius:30px;padding:16px 20px;font-size:13px;font-weight:500;letter-spacing:.17em;text-transform:uppercase}
+.cta2 button{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;background:#1c1c1c;color:#fff;border-radius:30px;padding:12px 16px;font-size:12px;font-weight:500;letter-spacing:.16em;text-transform:uppercase}
 
 /* ── embed bottom sheet (same as embed.js) ── */
 .sheetbg{position:absolute;inset:0;background:rgba(0,0,0,.6);z-index:20;display:flex;align-items:flex-end;justify-content:center;padding-bottom:var(--gh);animation:fadeb .2s}
@@ -277,7 +280,7 @@ input,textarea{font:inherit;color:inherit}
 <body>
 <div id="app">
   <div class="top">
-    <div class="logo"><i>🍽</i><div><b>We<span>gemo</span></b><small>DÉMO · LIVRAISON</small></div></div>
+    <div class="logo"><i>🍽</i><div><b>We<span>gemo</span></b><small>DÉMO</small></div></div>
     <div class="tabs">
       <button class="tab" id="tabc" data-act="view" data-v="client">👤 Client<i class="dot" id="dotc" hidden></i></button>
       <button class="tab" id="tabr" data-act="view" data-v="resto">🍳 Restaurant<i class="dot" id="dotr" hidden></i></button>
@@ -347,7 +350,7 @@ function siteScreen(){
   '<div class="direct">📲 Commandez directement</div>'+
   '<div class="ct"><h2>Nous contacter</h2><div class="ig">'+ig+'</div><p>Retrouvez-nous sur les réseaux sociaux</p></div>'+
   '<div class="cp">© 2024 La Gratinade — Cuisine Gourmande</div></div>'+
-  '<div class="cta2"><div class="chev">⌃</div><button data-act="openSheet">'+lock+'Commander maintenant</button></div>';
+  '<div class="cta2"><button data-act="openSheet">'+lock+'Commander maintenant</button></div>';
 }
 
 /* ---------- customer screens (same look as the real Wegemo page) ---------- */
@@ -517,7 +520,9 @@ function guide(){
   else g={n:11,t:"Démo terminée 🎉 Commande, paiement, cuisine, livraison : tout s’est fait depuis Wegemo.",go:["Recommencer","reset"]};
   return g;
 }
-function guideHTML(){var g=guide();return '<div class="n">'+g.n+'</div><div class="t"><small>Étape '+g.n+' / 11</small>'+esc(g.t)+'</div>'+(g.go?'<button class="go" data-act="'+(g.go[1]==="reset"?"reset":"view")+'" data-v="'+g.go[1]+'">'+g.go[0]+'</button>':'')}
+function guideHTML(){var g=guide();$("guide").classList.toggle("min",!!S.gmin);
+  if(S.gmin)return '<div class="n">'+g.n+'</div><div class="t" data-act="guideToggle"><small>Étape '+g.n+' / 11</small>Toucher pour afficher l’aide</div><button class="gx" data-act="guideToggle" aria-label="Afficher l’aide">▴</button>';
+  return '<div class="n">'+g.n+'</div><div class="t"><small>Étape '+g.n+' / 11</small>'+esc(g.t)+'</div><button class="gx" data-act="guideToggle" aria-label="Réduire l’aide">▾</button>'+(g.go?'<button class="go" data-act="'+(g.go[1]==="reset"?"reset":"view")+'" data-v="'+g.go[1]+'">'+g.go[0]+'</button>':'')}
 
 /* ---------- render ---------- */
 function render(){
@@ -529,7 +534,7 @@ function render(){
   var sc2=document.querySelector(S.sheet?"#sheetbody .pg":"#client .site");if(sc2)sc2.scrollTop=top;
   rs.innerHTML=restoHTML();rs.scrollTop=rtop;
   $("guide").innerHTML=guideHTML();
-  document.documentElement.style.setProperty("--gh",($("guide").offsetHeight+22)+"px");
+  document.documentElement.style.setProperty("--gh",($("guide").offsetHeight+16)+"px");
   $("overlays").innerHTML=overlaysHTML();
   $("pc").classList.toggle("on",S.view==="client");$("pr").classList.toggle("on",S.view==="resto");
   $("tabc").classList.toggle("on",S.view==="client");$("tabr").classList.toggle("on",S.view==="resto");
@@ -566,6 +571,7 @@ var A={
   notDemo:function(){toast("Cette démo ne propose que la livraison.")},
   promoOff:function(){toast("Les codes promo sont désactivés dans la démo.")},
   pdfOff:function(){toast("Le ticket PDF n’est pas disponible dans la démo.")},
+  guideToggle:function(){S.gmin=!S.gmin;save();render()},
   hideBell:function(){S.bellHidden=true;save();render()},
   pickDelivery:function(){S.screen="menu";save();render()},
   goto:function(d){S.screen=d.s;S.payForm=false;save();render()},
