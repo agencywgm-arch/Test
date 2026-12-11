@@ -36,55 +36,6 @@ async function fetchRegisterOpen(restaurantId) {
     return data.register_open !== false;
   } catch { return true; }
 }
-// Delivery time estimate: geocodes the restaurant and the customer's address
-// (OpenStreetMap Nominatim) and asks OSRM for the driving time. Best effort with
-// short timeouts — returns null on any failure, and the kitchen can always set
-// the time by hand.
-const DELIVERY_PREP_MIN = 15;   // kitchen preparation
-const DELIVERY_HANDOFF_MIN = 5; // parking, stairs, doorbell
-async function fetchJsonTimeout(url, ms = 5000) {
-  const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), ms);
-  try {
-    const r = await fetch(url, { signal: ctrl.signal });
-    if (!r.ok) throw new Error("http " + r.status);
-    return await r.json();
-  } finally { clearTimeout(t); }
-}
-async function geocodeAddress(address) {
-  const key = "vg_geo_" + address.trim().toLowerCase();
-  try { const c = JSON.parse(localStorage.getItem(key) || "null"); if (c?.lat) return c; } catch {}
-  const j = await fetchJsonTimeout("https://nominatim.openstreetmap.org/search?format=json&limit=1&q=" + encodeURIComponent(address.replace(/\n/g, ", ")));
-  if (!Array.isArray(j) || !j[0]) return null;
-  const pt = { lat: Number(j[0].lat), lon: Number(j[0].lon) };
-  try { localStorage.setItem(key, JSON.stringify(pt)); } catch {}
-  return pt;
-}
-function haversineKm(a, b) {
-  const R = 6371, rad = d => d * Math.PI / 180;
-  const dLat = rad(b.lat - a.lat), dLon = rad(b.lon - a.lon);
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2;
-  return 2 * R * Math.asin(Math.sqrt(h));
-}
-async function estimateDeliveryTravel(restaurantAddress, customerAddress) {
-  try {
-    if (!restaurantAddress?.trim() || !customerAddress?.trim()) return null;
-    const from = await geocodeAddress(restaurantAddress);
-    const to = from && await geocodeAddress(customerAddress);
-    if (!from || !to) return null;
-    let km, driveMin;
-    try {
-      const r = await fetchJsonTimeout(`https://router.project-osrm.org/route/v1/driving/${from.lon},${from.lat};${to.lon},${to.lat}?overview=false`);
-      const route = r?.routes?.[0];
-      km = route.distance / 1000; driveMin = route.duration / 60;
-    } catch {
-      km = haversineKm(from, to) * 1.35;  // straight line → roads
-      driveMin = km / 25 * 60;            // ~25 km/h in town
-    }
-    const travelMin = Math.max(3, Math.ceil(driveMin * 1.15)); // traffic margin
-    return { travelMin, km: Math.round(km * 10) / 10 };
-  } catch { return null; }
-}
 // The owner can switch off ordering through the website's embedded button
 // (channel=embed) without touching the QR codes. Fails open like the register.
 async function fetchWebOrderingEnabled(restaurantId) {
@@ -7718,6 +7669,20 @@ function useLiveOrders(restaurantId, pushNotif) {
   return { orders, served, loading, advanceOrder, toggleItem, markOutForDelivery };
 }
 
+// Quick choice of the time announced to a delivery customer (nothing is preselected).
+function AnnounceTimePicker({ minutes, onPick, onAdjust, align = "flex-end" }) {
+  return (
+    <div style={{ display: "flex", gap: 4, flexWrap: "wrap", justifyContent: align }}>
+      {[15, 20, 30, 45, 60].map(m => (
+        <button key={m} onClick={() => onPick(m)} style={{ background: minutes === m ? C.dark : C.white, color: minutes === m ? C.white : C.dark, border: `1.5px solid ${minutes === m ? C.dark : C.borderStrong}`, borderRadius: 8, minWidth: 38, height: 32, padding: "0 8px", fontSize: 13, fontWeight: 800, cursor: "pointer", ...FF }}>{m}</button>
+      ))}
+      {minutes != null && [-5, 5].map(d => (
+        <button key={d} onClick={() => onAdjust(d)} style={{ background: (d < 0 ? C.accentGreen : C.accent) + "20", color: d < 0 ? C.accentGreen : C.accent, border: "none", borderRadius: 8, minWidth: 34, height: 32, fontSize: 13, fontWeight: 800, cursor: "pointer", ...FF }}>{d < 0 ? "−5" : "+5"}</button>
+      ))}
+    </div>
+  );
+}
+
 function CuisineView({ restaurant, onBack, onLogout }) {
   const store = useContext(StoreCtx);
   const { orders, served, loading, advanceOrder, toggleItem, markOutForDelivery } = useLiveOrders(restaurant.id, store.pushNotif);
@@ -7801,17 +7766,16 @@ function CuisineView({ restaurant, onBack, onLogout }) {
   // minutes from now" and only then validates — the customer is told nothing
   // until that moment, and the time is counted from the acceptance.
   const [pendingMin, setPendingMin] = useState({});
-  const deliveryMinutes = o => {
-    if (pendingMin[o.id] != null) return pendingMin[o.id];
-    const eta = etaMap[o.id] || o.estimated_ready_at;
-    const base = eta && o.createdAt ? Math.round((new Date(eta) - new Date(o.createdAt)) / 60000) : 30;
-    return Math.max(10, Math.min(120, base));
-  };
-  const adjustPending = (o, delta) => { const cur = deliveryMinutes(o); setPendingMin(p => ({ ...p, [o.id]: Math.max(5, Math.min(180, cur + delta)) })); };
+  // No default: the platform proposes no time, the restaurateur picks it (null until then).
+  const deliveryMinutes = o => (pendingMin[o.id] != null ? pendingMin[o.id] : null);
+  const setPending = (o, min) => setPendingMin(p => ({ ...p, [o.id]: Math.max(5, Math.min(180, min)) }));
+  const adjustPending = (o, delta) => { const cur = deliveryMinutes(o); if (cur != null) setPending(o, cur + delta); };
   const adjDelta = (o, delta) => (o.order_type === "delivery" && o.status === "new") ? adjustPending(o, delta) : adjustETA(o.id, delta);
   async function acceptOrder(o) {
     if (o.order_type === "delivery" && o.status === "new") {
-      const iso = new Date(Date.now() + deliveryMinutes(o) * 60000).toISOString();
+      const mins = deliveryMinutes(o);
+      if (mins == null) return; // never accept a delivery without announcing a time
+      const iso = new Date(Date.now() + mins * 60000).toISOString();
       setEtaMap(p => ({ ...p, [o.id]: iso }));
       if (restaurant.id !== "demo") await supabase.from("orders").update({ estimated_ready_at: iso }).eq("id", o.id);
     }
@@ -7872,20 +7836,22 @@ function CuisineView({ restaurant, onBack, onLogout }) {
               {(newOrderAlert.items?.length > 4) && <p style={{ fontSize: 12, color: C.textTertiary, marginTop: 4 }}>+{newOrderAlert.items.length - 4} autre(s)…</p>}
             </div>
             {newOrderAlert.order_type === "delivery" && (
-              <div style={{ background: "#FFF8E7", border: "1px solid #FFD60A50", borderRadius: 12, padding: "10px 12px", marginBottom: 16, display: "flex", alignItems: "center", justifyContent: "space-between", textAlign: "left" }}>
-                <div>
-                  <p style={{ fontSize: 10, color: "#7A5C00", fontWeight: 700, letterSpacing: "0.05em" }}>TEMPS ANNONCÉ AU CLIENT</p>
-                  <p style={{ fontSize: 20, fontWeight: 800, color: "#7A5C00", lineHeight: 1.1 }}>≈ {deliveryMinutes(newOrderAlert)} min</p>
+              <>
+                <div style={{ background: "#E3F2FD", border: "1px solid #BBDEFB", borderRadius: 12, padding: "10px 14px", marginBottom: 12, textAlign: "left" }}>
+                  <p style={{ fontSize: 13, fontWeight: 700, color: "#0D47A1", whiteSpace: "pre-line", lineHeight: 1.35 }}>📍 {newOrderAlert.delivery_address || "Adresse non renseignée"}</p>
+                  {newOrderAlert.customer_phone && <a href={`tel:${newOrderAlert.customer_phone.replace(/[^\d+]/g, "")}`} style={{ display: "inline-block", marginTop: 4, fontSize: 15, fontWeight: 800, color: "#0D47A1", textDecoration: "none" }}>📞 {newOrderAlert.customer_phone}</a>}
                 </div>
-                <div style={{ display: "flex", gap: 4 }}>
-                  {[-10, -5, 5, 10].map(d => (
-                    <button key={d} onClick={() => adjustPending(newOrderAlert, d)} style={{ background: (d < 0 ? C.accentGreen : C.accent) + "20", border: "none", borderRadius: 8, width: d === 5 || d === -5 ? 32 : 38, height: 34, fontSize: 13, fontWeight: 800, color: d < 0 ? C.accentGreen : C.accent, cursor: "pointer", ...FF }}>{d > 0 ? "+" + d : "−" + Math.abs(d)}</button>
-                  ))}
+                {newOrderAlert.note && <div style={{ background: "#FFF8E1", border: "1px solid #FFE082", borderRadius: 12, padding: "8px 12px", marginBottom: 12, fontSize: 13, fontWeight: 600, color: "#7A5C00", textAlign: "left" }}>⚠ {newOrderAlert.note}</div>}
+                <div style={{ background: "#FFF8E7", border: "1px solid #FFD60A50", borderRadius: 12, padding: "10px 12px", marginBottom: 16, textAlign: "left" }}>
+                  <p style={{ fontSize: 10, color: "#7A5C00", fontWeight: 700, letterSpacing: "0.05em" }}>TEMPS À ANNONCER AU CLIENT</p>
+                  <p style={{ fontSize: 20, fontWeight: 800, color: "#7A5C00", lineHeight: 1.1, margin: "2px 0 8px" }}>{deliveryMinutes(newOrderAlert) != null ? `≈ ${deliveryMinutes(newOrderAlert)} min` : "À choisir"}</p>
+                  <AnnounceTimePicker minutes={deliveryMinutes(newOrderAlert)} onPick={m => setPending(newOrderAlert, m)} onAdjust={d => adjustPending(newOrderAlert, d)} align="flex-start" />
+                  <p style={{ fontSize: 10.5, color: "#A07800", marginTop: 6, lineHeight: 1.35 }}>Aucun temps n'est proposé par la plateforme : c'est vous qui l'annoncez au client.</p>
                 </div>
-              </div>
+              </>
             )}
-            <button onClick={() => { if (newOrderAlert) acceptOrder(newOrderAlert); setNewOrderAlert(null); }} style={{ width: "100%", padding: "16px 0", background: C.dark, color: C.white, border: "none", borderRadius: 14, fontSize: 16, fontWeight: 800, cursor: "pointer", ...FF }}>
-              {newOrderAlert.order_type === "delivery" ? "✓ Accepter et annoncer l'heure" : "✓ Accepter la commande"}
+            <button disabled={newOrderAlert.order_type === "delivery" && deliveryMinutes(newOrderAlert) == null} onClick={() => { if (newOrderAlert.order_type === "delivery" && deliveryMinutes(newOrderAlert) == null) return; acceptOrder(newOrderAlert); setNewOrderAlert(null); }} style={{ width: "100%", padding: "16px 0", background: (newOrderAlert.order_type === "delivery" && deliveryMinutes(newOrderAlert) == null) ? C.textTertiary : C.dark, color: C.white, border: "none", borderRadius: 14, fontSize: 16, fontWeight: 800, cursor: (newOrderAlert.order_type === "delivery" && deliveryMinutes(newOrderAlert) == null) ? "not-allowed" : "pointer", ...FF }}>
+              {newOrderAlert.order_type === "delivery" ? (deliveryMinutes(newOrderAlert) == null ? "Choisissez d'abord le temps" : "✓ Accepter et annoncer l'heure") : "✓ Accepter la commande"}
             </button>
             <button onClick={() => setNewOrderAlert(null)} style={{ width: "100%", padding: "12px 0", background: "none", border: "none", color: C.textSecondary, fontSize: 13, fontWeight: 600, cursor: "pointer", marginTop: 8, ...FF }}>
               Fermer (la sonnerie continue)
@@ -7941,7 +7907,8 @@ function CuisineView({ restaurant, onBack, onLogout }) {
                 const doneCount = order.items.filter(i => i.done).length;
                 const allDone = doneCount === order.items.length;
                 const isLate = order.elapsed >= 20 && order.status !== "ready";
-                const canAdvance = order.status !== "cooking" || allDone;
+                const needsTime = order.order_type === "delivery" && order.status === "new" && deliveryMinutes(order) == null;
+                const canAdvance = (order.status !== "cooking" || allDone) && !needsTime;
                 return (
                   <div key={order.id} className="slide-up" style={{ background: C.white, border: `1.5px solid ${isLate ? C.accent : order.status === "ready" ? C.accentGreen : C.border}`, borderRadius: 14, overflow: "hidden", boxShadow: order.status === "ready" ? `0 0 0 3px ${C.accentGreen}20` : "none" }}>
                     <div style={{ background: order.status === "ready" ? C.accentGreen : isLate ? C.accent : C.dark, padding: "12px 16px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -8043,20 +8010,25 @@ function CuisineView({ restaurant, onBack, onLogout }) {
                       const etaStr = eta ? eta.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : null;
                       return (
                         <div style={{ padding: "0 12px 8px" }}>
-                          <div style={{ background: "#FFF8E7", border: "1px solid #FFD60A30", borderRadius: 10, padding: "8px 12px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                          <div style={{ background: "#FFF8E7", border: "1px solid #FFD60A30", borderRadius: 10, padding: "8px 12px", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
                             <div>
-                              <p style={{ fontSize: 10, color: "#7A5C00", fontWeight: 700, letterSpacing: "0.05em" }}>{waiting ? "TEMPS ANNONCÉ AU CLIENT (à l'acceptation)" : isDeliv ? "ARRIVÉE CHEZ LE CLIENT (estimée)" : "TEMPS CLIENT"}</p>
+                              <p style={{ fontSize: 10, color: "#7A5C00", fontWeight: 700, letterSpacing: "0.05em" }}>{waiting ? "TEMPS À ANNONCER AU CLIENT" : isDeliv ? "ARRIVÉE CHEZ LE CLIENT (estimée)" : "TEMPS CLIENT"}</p>
                               <p style={{ fontSize: 15, fontWeight: 800, color: "#7A5C00", lineHeight: 1.1 }}>
-                                {waiting ? `≈ ${deliveryMinutes(order)} min` : eta ? (diffMin <= 0 ? (isDeliv ? "Imminente" : "Prêt!") : `≈ ${diffMin} min`) : "— min"}
+                                {waiting ? (deliveryMinutes(order) != null ? `≈ ${deliveryMinutes(order)} min` : "À choisir") : eta ? (diffMin <= 0 ? (isDeliv ? "Imminente" : "Prêt!") : `≈ ${diffMin} min`) : "— min"}
                                 {!waiting && etaStr && diffMin > 0 && <span style={{ fontSize: 11, fontWeight: 500, color: "#A07800" }}> · {etaStr}</span>}
                               </p>
                             </div>
-                            <div style={{ display: "flex", gap: 4 }}>
+                            {waiting ? (
+                              <div style={{ flex: "1 1 100%" }}>
+                                <AnnounceTimePicker minutes={deliveryMinutes(order)} onPick={m => setPending(order, m)} onAdjust={d => adjustPending(order, d)} align="flex-start" />
+                                <p style={{ fontSize: 10.5, color: "#A07800", marginTop: 6, lineHeight: 1.35 }}>Aucun temps n'est proposé par la plateforme : c'est vous qui l'annoncez au client en acceptant.</p>
+                              </div>
+                            ) : <div style={{ display: "flex", gap: 4 }}>
                               {isDeliv && <button onClick={() => adjDelta(order, -10)} style={{ background: C.accentGreen + "20", border: "none", borderRadius: 8, width: 36, height: 32, fontSize: 13, fontWeight: 800, color: C.accentGreen, cursor: "pointer", ...FF }}>−10</button>}
                               <button onClick={() => adjDelta(order, -5)} style={{ background: C.accentGreen + "20", border: "none", borderRadius: 8, width: 32, height: 32, fontSize: 14, fontWeight: 800, color: C.accentGreen, cursor: "pointer", ...FF }}>−5</button>
                               <button onClick={() => adjDelta(order, 5)} style={{ background: C.accent + "20", border: "none", borderRadius: 8, width: 32, height: 32, fontSize: 14, fontWeight: 800, color: C.accent, cursor: "pointer", ...FF }}>+5</button>
                               {isDeliv && <button onClick={() => adjDelta(order, 10)} style={{ background: C.accent + "20", border: "none", borderRadius: 8, width: 36, height: 32, fontSize: 13, fontWeight: 800, color: C.accent, cursor: "pointer", ...FF }}>+10</button>}
-                            </div>
+                            </div>}
                           </div>
                         </div>
                       );
@@ -8074,7 +8046,7 @@ function CuisineView({ restaurant, onBack, onLogout }) {
                         )
                       ) : (
                       <button onClick={() => { if (canAdvance) acceptOrder(order); }} className="btn-press" style={{ width: "100%", padding: "12px 0", borderRadius: 10, border: "none", background: !canAdvance ? C.bg : order.status === "ready" ? C.accentGreen : C.dark, color: !canAdvance ? C.textTertiary : C.white, fontSize: 14, fontWeight: 700, cursor: canAdvance ? "pointer" : "not-allowed", transition: "all 0.15s", ...FF }}>
-                        {!canAdvance ? `${order.items.length - doneCount} élément${order.items.length - doneCount > 1 ? "s" : ""} restant${order.items.length - doneCount > 1 ? "s" : ""}` : (order.status === "new" && order.order_type === "delivery" ? `Accepter et annoncer ≈ ${deliveryMinutes(order)} min →` : btn[order.status])}
+                        {needsTime ? "Choisissez d'abord le temps à annoncer" : !canAdvance ? `${order.items.length - doneCount} élément${order.items.length - doneCount > 1 ? "s" : ""} restant${order.items.length - doneCount > 1 ? "s" : ""}` : (order.status === "new" && order.order_type === "delivery" ? `Accepter et annoncer ≈ ${deliveryMinutes(order)} min →` : btn[order.status])}
                       </button>
                       )}
                     </div>
@@ -11017,25 +10989,18 @@ function CustomerPage({ slug, tableNum }) {
       }
       const createdAtIso = new Date().toISOString();
       setOrderCreatedAt(createdAtIso);
-      // Set default estimated ready time (15 min from now)
-      // Delivery: provisional arrival time (preparation + a typical trip), refined
-      // below from the real addresses once geocoding answers.
-      const etaIso = new Date(Date.now() + (isDelivery ? 30 : 15) * 60 * 1000).toISOString();
-      setEstimatedReadyAt(etaIso);
-      try {
-        await supabase.from("orders").update({ estimated_ready_at: etaIso }).eq("id", order.id);
-      } catch {}
-      setStep("done");
-      if (isDelivery) {
-        estimateDeliveryTravel(ticketInfo?.ticket_address || restaurant?.address, fullDeliveryAddress).then(async est => {
-          if (!est) return;
-          const refinedIso = new Date(new Date(createdAtIso).getTime() + (DELIVERY_PREP_MIN + est.travelMin + DELIVERY_HANDOFF_MIN) * 60 * 1000).toISOString();
-          // Only if the kitchen hasn't already set a time by hand in the meantime.
-          const { data: upd } = await supabase.from("orders").update({ estimated_ready_at: refinedIso })
-            .eq("id", order.id).eq("status", "PENDING").eq("estimated_ready_at", etaIso).select("id");
-          if (upd?.length) setEstimatedReadyAt(refinedIso);
-        }).catch(() => {});
+      // Dine-in / takeaway get a default ready time (15 min). A DELIVERY order gets
+      // no time at all: the platform proposes nothing, the restaurateur chooses it
+      // when accepting, and that is what the customer is then told.
+      let etaIso = null;
+      if (!isDelivery) {
+        etaIso = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+        setEstimatedReadyAt(etaIso);
+        try {
+          await supabase.from("orders").update({ estimated_ready_at: etaIso }).eq("id", order.id);
+        } catch {}
       }
+      setStep("done");
       // If the order is already paid (card / Stripe / Apple Pay), fire the
       // Portuguese fiscal invoice via the Vendus API right away. Cash orders
       // trigger this later when the cashier marks them as paid at the counter.
@@ -11683,6 +11648,15 @@ ${statusHtml}
                     <div style={{ fontSize: 30, marginBottom: 6 }}>⏳</div>
                     <p style={{ fontSize: 18, fontWeight: 800, color: "#7A5C00", marginBottom: 6 }}>En attente d'acceptation</p>
                     <p style={{ fontSize: 13, color: C.textSecondary, lineHeight: 1.5 }}>Le restaurant va valider votre commande et vous annoncer l'heure d'arrivée. Vous pouvez quitter cette page et revenir : votre commande sera toujours là.</p>
+                  </div>
+                );
+              }
+              if (isDelivery && orderStatus === "PREPARING" && !estimatedReadyAt) {
+                return (
+                  <div style={{ background: "#FFF8E7", border: "1.5px solid #FFD60A50", borderRadius: 16, padding: "18px 20px", marginBottom: 20, textAlign: "center" }}>
+                    <div style={{ fontSize: 30, marginBottom: 6 }}>👨‍🍳</div>
+                    <p style={{ fontSize: 18, fontWeight: 800, color: "#7A5C00", marginBottom: 6 }}>Commande acceptée</p>
+                    <p style={{ fontSize: 13, color: C.textSecondary, lineHeight: 1.5 }}>Le restaurant prépare votre commande et vous annoncera l'heure d'arrivée.</p>
                   </div>
                 );
               }
